@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <!-- Windows 11 rounded-square tile with white fill and crisp border; outer area is transparent -->
+  <rect x="24" y="24" width="464" height="464" rx="104" fill="#FFFFFF" stroke="#D6D3CB" stroke-width="6"/>
+
+  <!-- Active top-right sector in Braun Vermilion -->
+  <path d="M 256 108 A 148 148 0 0 1 404 256 L 292 256 A 36 36 0 0 0 256 220 Z" fill="#FF5E1A"/>
+
+  <!-- Outer ring and inner hub -->
+  <circle cx="256" cy="256" r="148" stroke="#181715" stroke-width="14"/>
+  <circle cx="256" cy="256" r="36" stroke="#181715" stroke-width="14"/>
+
+  <!-- 8 radial spokes -->
+  <g stroke="#181715" stroke-width="11" stroke-linecap="butt">
+    <line x1="256" y1="108" x2="256" y2="220"/>
+    <line x1="360.65" y1="151.35" x2="281.46" y2="230.54"/>
+    <line x1="404" y1="256" x2="292" y2="256"/>
+    <line x1="360.65" y1="360.65" x2="281.46" y2="281.46"/>
+    <line x1="256" y1="404" x2="256" y2="292"/>
+    <line x1="151.35" y1="360.65" x2="230.54" y2="281.46"/>
+    <line x1="108" y1="256" x2="220" y2="256"/>
+    <line x1="151.35" y1="151.35" x2="230.54" y2="230.54"/>
+  </g>
+</svg>
