@@ -1,0 +1,266 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+  --ot-accent: #ff5e1a;
+  --ot-accent-hover: #ff7136;
+  --ot-on-accent: #181715;
+  --ot-accent-soft: #fdece4;
+  --ot-accent-text: #a83400;
+  --ot-bg: #f4f3f0;
+  --ot-sidebar: #f4f3f0;
+  --ot-card: #ffffff;
+  --ot-surface-low: #eae8e3;
+  --ot-surface-high: #e0ddd6;
+  --ot-card-border: #d6d3cb;
+  --ot-border-subtle: #e6e4dd;
+  --ot-ink: #181715;
+  --ot-ink-muted: #615e57;
+  --ot-ink-subtle: #8b877e;
+  --ot-control: #ffffff;
+  --ot-control-border: #d6d3cb;
+  --ot-success: #12803b;
+  --ot-error: #d72525;
+  --ot-stage-bg: #0d0d0c;
+  --ot-notch-bg: #0c0c0b;
+  --ot-notch-outline: #272623;
+  --ot-notch-ink: #f2f0ec;
+  --ot-ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --ot-ease-quint: cubic-bezier(0.2, 0, 0, 1);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ot-accent-soft: #2a160d;
+  --ot-accent-text: #ff7d45;
+  --ot-bg: #121211;
+  --ot-sidebar: #121211;
+  --ot-card: #1a1a18;
+  --ot-surface-low: #151513;
+  --ot-surface-high: #242421;
+  --ot-card-border: #2c2b27;
+  --ot-border-subtle: #21201d;
+  --ot-ink: #f2f0ec;
+  --ot-ink-muted: #9b978e;
+  --ot-ink-subtle: #6e6a62;
+  --ot-control: #1a1a18;
+  --ot-control-border: #2c2b27;
+  --ot-success: #22c55e;
+  --ot-error: #ef4444;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] {
+    color-scheme: dark;
+    --ot-accent-soft: #2a160d;
+    --ot-accent-text: #ff7d45;
+    --ot-bg: #121211;
+    --ot-sidebar: #121211;
+    --ot-card: #1a1a18;
+    --ot-surface-low: #151513;
+    --ot-surface-high: #242421;
+    --ot-card-border: #2c2b27;
+    --ot-border-subtle: #21201d;
+    --ot-ink: #f2f0ec;
+    --ot-ink-muted: #9b978e;
+    --ot-ink-subtle: #6e6a62;
+    --ot-control: #1a1a18;
+    --ot-control-border: #2c2b27;
+    --ot-success: #22c55e;
+    --ot-error: #ef4444;
+  }
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  font-family: "Inter", "Segoe UI Variable", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+body.ot-transparent,
+body.ot-transparent #root {
+  background: transparent !important;
+  overflow: hidden;
+  user-select: none;
+}
+
+body.ot-window {
+  background: var(--ot-bg);
+  color: var(--ot-ink);
+}
+
+.ot-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.ot-mono {
+  font-family: "Reddit Mono", "Cascadia Mono", "Consolas", ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.ot-card {
+  background: var(--ot-card);
+  border: 1px solid var(--ot-card-border);
+  border-radius: 8px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.ot-btn {
+  transition:
+    transform 100ms var(--ot-ease-out),
+    background-color 150ms var(--ot-ease-out),
+    border-color 150ms var(--ot-ease-out),
+    color 150ms var(--ot-ease-out),
+    opacity 150ms var(--ot-ease-out),
+    box-shadow 150ms var(--ot-ease-out);
+}
+
+.ot-btn:active:not(:disabled) {
+  transform: scale(0.98) translateY(0.5px);
+}
+
+.ot-btn:focus-visible,
+.ot-input:focus-visible,
+select:focus-visible,
+[role="switch"]:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--ot-bg), 0 0 0 4px var(--ot-accent);
+}
+
+@media (hover: hover) {
+  .ot-btn-secondary:hover:not(:disabled) {
+    background: var(--ot-surface-low);
+    border-color: var(--ot-ink-subtle);
+  }
+  .ot-btn-accent:hover:not(:disabled) {
+    background: var(--ot-accent-hover);
+  }
+  .ot-row-hover:hover {
+    background: var(--ot-surface-low);
+  }
+}
+
+.ot-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 9999px;
+  background: var(--ot-surface-high);
+  outline: none;
+}
+
+.ot-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: var(--ot-accent);
+  border: 2px solid var(--ot-card);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  transition: transform 150ms var(--ot-ease-out);
+}
+
+@media (hover: hover) {
+  .ot-range::-webkit-slider-thumb:hover {
+    transform: scale(1.12);
+  }
+}
+
+.ot-range:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 2px var(--ot-bg), 0 0 0 4px var(--ot-accent);
+}
+
+.ot-checkerboard {
+  background-color: #2b2d31;
+  background-image:
+    linear-gradient(45deg, #36393f 25%, transparent 25%),
+    linear-gradient(-45deg, #36393f 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #36393f 75%),
+    linear-gradient(-45deg, transparent 75%, #36393f 75%);
+  background-size: 24px 24px;
+  background-position: 0 0, 0 12px, 12px -12px, -12px 0;
+}
+
+@keyframes ot-enter-panel {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.ot-panel-enter {
+  animation: ot-enter-panel 220ms var(--ot-ease-out) both;
+}
+
+@keyframes ot-wheel-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.ot-wheel-enter {
+  animation: ot-wheel-enter 160ms var(--ot-ease-out) both;
+}
+
+@keyframes ot-spin-slow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.ot-spin-slow {
+  animation: ot-spin-slow 2.6s linear infinite;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-button {
+  display: none;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--ot-ink) 18%, transparent);
+  border-radius: 9999px;
+}
+
+@media (hover: hover) {
+  ::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in srgb, var(--ot-ink) 32%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
