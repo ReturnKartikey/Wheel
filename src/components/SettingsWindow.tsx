@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
@@ -40,6 +41,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Terminal,
+  Trash2,
   ZapOff,
   X,
   XCircle,
@@ -83,6 +85,7 @@ interface SearchEntry {
 const SEARCH_INDEX: SearchEntry[] = [
   { id: "output-loc", tab: "general", tabLabel: "General", title: "Save converted files", description: "Choose where converted files are written (original folder, Downloads, Desktop, or custom).", keywords: "output folder save directory custom downloads desktop path" },
   { id: "reveal-explorer", tab: "general", tabLabel: "General", title: "Reveal results in File Explorer", description: "Automatically highlight finished files in Windows Explorer.", keywords: "reveal explorer highlight open folder" },
+  { id: "delete-original", tab: "general", tabLabel: "General", title: "Delete original after conversion", description: "Move the source file to the Windows Recycle Bin once conversion succeeds.", keywords: "delete original source recycle bin trash cleanup after conversion" },
   { id: "launch-login", tab: "general", tabLabel: "General", title: "Start automatically at login", description: "Launches silently in the Windows background system tray when you sign in.", keywords: "startup autostart login boot windows tray" },
   { id: "start-tray", tab: "general", tabLabel: "General", title: "Start minimized to system tray", description: "Keep the main window hidden on launch so only the tray icon appears.", keywords: "minimized tray background hide boot launch" },
   { id: "close-tray", tab: "general", tabLabel: "General", title: "Close window to system tray", description: "Clicking the close button keeps Wheel active in the background tray instead of quitting.", keywords: "close hide tray background exit quit" },
@@ -151,7 +154,7 @@ function SwitchToggle({
   return (
     <div className="inline-flex items-center gap-2.5 shrink-0">
       {showStateLabel && (
-        <span className="text-[12px] text-[var(--ot-ink-muted)] min-w-[20px] text-right select-none">
+        <span className="text-[12.5px] text-[var(--ot-ink-muted)] min-w-[24px] text-right select-none">
           {checked ? "On" : "Off"}
         </span>
       )}
@@ -162,16 +165,16 @@ function SwitchToggle({
         aria-checked={checked}
         aria-label={label}
         onClick={() => onChange(!checked)}
-        className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors ot-btn ${
+        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors ot-btn ${
           checked
             ? "bg-[var(--ot-accent)] border-[var(--ot-accent)]"
             : "bg-[var(--ot-surface-high)] border-[var(--ot-card-border)]"
         }`}
       >
         <span
-          className={`inline-block h-3.5 w-3.5 rounded-full transition-transform duration-150 ${
+          className={`inline-block h-[18px] w-[18px] rounded-full transition-transform duration-150 ${
             checked
-              ? "translate-x-[18px] bg-[#181715]"
+              ? "translate-x-[22px] bg-[#181715]"
               : "translate-x-[2px] bg-[var(--ot-ink-muted)]"
           }`}
           style={{ transitionTimingFunction: "cubic-bezier(0.2, 0, 0, 1)" }}
@@ -191,7 +194,7 @@ function SegmentedControl<T extends string>({
   onChange: (val: T) => void;
 }) {
   return (
-    <div className="inline-flex p-0.5 rounded-[7px] border border-[var(--ot-control-border)] bg-[var(--ot-surface-low)] shrink-0">
+    <div className="inline-flex p-1 rounded-[8px] border border-[var(--ot-control-border)] bg-[var(--ot-surface-low)] shrink-0">
       {options.map(([val, lbl]) => {
         const active = value === val;
         return (
@@ -199,7 +202,7 @@ function SegmentedControl<T extends string>({
             key={val}
             type="button"
             onClick={() => onChange(val)}
-            className={`px-3 py-1 rounded-[5px] text-[12px] font-medium ot-btn ${
+            className={`px-3.5 py-1.5 rounded-[6px] text-[13px] font-medium ot-btn ${
               active
                 ? "bg-[var(--ot-accent)] text-[#181715]"
                 : "text-[var(--ot-ink-muted)] hover:text-[var(--ot-ink)]"
@@ -228,9 +231,9 @@ function SettingRow({
 }) {
   const labelContent = (
     <>
-      <div className="text-[13.5px] font-medium text-[var(--ot-ink)] leading-snug">{title}</div>
+      <div className="text-[14.5px] font-medium text-[var(--ot-ink)] leading-snug">{title}</div>
       {description && (
-        <div className="text-[12px] text-[var(--ot-ink-muted)] leading-snug mt-0.5">
+        <div className="text-[12.5px] text-[var(--ot-ink-muted)] leading-snug mt-0.5">
           {description}
         </div>
       )}
@@ -238,7 +241,7 @@ function SettingRow({
   );
 
   return (
-    <div className="px-4 py-3.5 flex items-center justify-between gap-4">
+    <div className="px-4 py-4 flex items-center justify-between gap-4">
       <div className="flex items-center gap-4 min-w-0 flex-1">
         <span className="text-[var(--ot-ink-muted)] shrink-0 flex items-center justify-center w-5 h-5">
           {icon}
@@ -288,6 +291,7 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
   const searchInputId = useId();
   const outputLocId = useId();
   const revealSwitchId = useId();
+  const deleteOrigSwitchId = useId();
   const launchSwitchId = useId();
   const startTraySwitchId = useId();
   const closeTraySwitchId = useId();
@@ -345,13 +349,25 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
   }, []);
 
   useEffect(() => {
-    if (!activeModal) return;
     const onEsc = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setActiveModal(null);
+      if (e.key !== "Escape") return;
+      if (recordingSlot) return;
+      if (activeModal) {
+        e.preventDefault();
+        setActiveModal(null);
+        return;
+      }
+      if (searchQuery) {
+        e.preventDefault();
+        setSearchQuery("");
+        return;
+      }
+      e.preventDefault();
+      getCurrentWindow().hide().catch(() => {});
     };
     window.addEventListener("keydown", onEsc);
     return () => window.removeEventListener("keydown", onEsc);
-  }, [activeModal]);
+  }, [activeModal, recordingSlot, searchQuery]);
 
   const updateSettings = (patch: Partial<AppSettings>) => {
     if (!settings) return;
@@ -558,7 +574,7 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
         onToggleMaximize={toggleMaximize}
         center={
           <form
-            className="w-full max-w-[420px]"
+            className="w-full max-w-[450px]"
             onSubmit={(e) => {
               e.preventDefault();
               if (searchResults.length > 0) {
@@ -567,7 +583,7 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
               }
             }}
           >
-            <div className="relative h-[32px] flex items-center rounded-[6px] border border-[var(--ot-control-border)] bg-[var(--ot-card)] transition-[border-color,box-shadow] duration-150 focus-within:border-[var(--ot-accent)] focus-within:shadow-[0_0_0_1px_var(--ot-accent)]">
+            <div className="relative h-[34px] flex items-center rounded-[6px] border border-[var(--ot-control-border)] bg-[var(--ot-card)] transition-[border-color,box-shadow] duration-150 focus-within:border-[var(--ot-accent)] focus-within:shadow-[0_0_0_1px_var(--ot-accent)]">
               <input
                 ref={searchInputRef}
                 id={searchInputId}
@@ -584,7 +600,7 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
                     setSearchQuery("");
                   }
                 }}
-                className="w-full h-full pl-3.5 pr-8 bg-transparent text-[16px] sm:text-[13px] text-[var(--ot-ink)] placeholder:text-[var(--ot-ink-muted)] outline-none appearance-none [&::-webkit-search-cancel-button]:hidden"
+                className="w-full h-full pl-3.5 pr-8 bg-transparent text-[16px] sm:text-[13.5px] text-[var(--ot-ink)] placeholder:text-[var(--ot-ink-muted)] outline-none appearance-none [&::-webkit-search-cancel-button]:hidden"
               />
               {searchQuery ? (
                 <button
@@ -617,7 +633,7 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
       {/* Body: Sidebar + Scrollable Content */}
       <div className="flex-1 flex flex-col md:flex-row min-h-0 overflow-hidden">
         {/* Left Navigation Sidebar */}
-        <aside className="md:w-[238px] shrink-0 flex flex-row md:flex-col justify-between px-3 py-2 md:p-3.5 border-b md:border-b-0 md:border-r border-[var(--ot-border-subtle)] bg-[var(--ot-sidebar)] gap-2 overflow-x-auto md:overflow-visible">
+        <aside className="md:w-[254px] shrink-0 flex flex-row md:flex-col justify-between px-3 py-2 md:p-4 border-b md:border-b-0 md:border-r border-[var(--ot-border-subtle)] bg-[var(--ot-sidebar)] gap-2 overflow-x-auto md:overflow-visible">
           <nav className="flex flex-row md:flex-col gap-1 shrink-0 md:shrink" aria-label="Settings sections">
             {TABS.map(({ id, title, Icon }) => {
               const active = !isSearching && tab === id;
@@ -630,7 +646,7 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
                     setTab(id);
                     setSearchQuery("");
                   }}
-                  className={`relative flex items-center gap-2.5 px-3 py-2 rounded-[7px] text-[13.5px] font-medium ot-btn text-left border shrink-0 ${
+                  className={`relative flex items-center gap-3 px-3.5 py-2.5 rounded-[7px] text-[14px] font-medium ot-btn text-left border shrink-0 ${
                     active
                       ? "bg-[var(--ot-card)] border-[var(--ot-card-border)] text-[var(--ot-ink)] shadow-[0_1px_2px_rgba(0,0,0,0.04)]"
                       : "border-transparent text-[var(--ot-ink-muted)] ot-row-hover hover:text-[var(--ot-ink)]"
@@ -705,7 +721,7 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
                   <button
                     type="button"
                     onClick={() => setSearchQuery("")}
-                    className="px-2.5 py-1 rounded-[6px] text-[12px] font-medium border border-[var(--ot-control-border)] bg-[var(--ot-control)] ot-btn ot-btn-secondary"
+                    className="px-3 py-1.5 rounded-[6px] text-[12.5px] font-medium border border-[var(--ot-control-border)] bg-[var(--ot-control)] ot-btn ot-btn-secondary"
                   >
                     Clear search
                   </button>
@@ -754,10 +770,10 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
               <>
                 {/* Page Header */}
                 <div>
-                  <h1 className="text-[26px] font-semibold tracking-tight leading-tight">
+                  <h1 className="text-[28px] font-semibold tracking-tight leading-tight">
                     {activeTabMeta.title}
                   </h1>
-                  <p className="text-[13px] text-[var(--ot-ink-muted)] mt-1">
+                  <p className="text-[13.5px] text-[var(--ot-ink-muted)] mt-1">
                     {activeTabMeta.subtitle}
                   </p>
                 </div>
@@ -766,15 +782,15 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
                   <>
                     {/* Hero Card matching Settings2 */}
                     <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-                      <div className="w-[108px] h-[68px] shrink-0 rounded-[8px] border border-[var(--ot-card-border)] bg-[var(--ot-card)] flex items-center justify-center shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
-                        <BrandLogo size={38} />
+                      <div className="w-[116px] h-[74px] shrink-0 rounded-[8px] border border-[var(--ot-card-border)] bg-[var(--ot-card)] flex items-center justify-center shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
+                        <BrandLogo size={42} />
                       </div>
                       <div className="flex flex-col gap-1.5 min-w-0">
-                        <p className="text-[13px] text-[var(--ot-ink)] leading-snug">
+                        <p className="text-[14px] text-[var(--ot-ink)] leading-snug">
                           Wheel is a 100% local Windows 11 utility for instant file conversion,
                           Explorer drag wheels, and 26 built-in media tools.
                         </p>
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] font-medium text-[var(--ot-accent-text)]">
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] font-medium text-[var(--ot-accent-text)]">
                           <button type="button" onClick={() => openUrl(DOCS_URL)} className="hover:underline">
                             Documentation
                           </button>
@@ -811,7 +827,7 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
                                   outputLocation: e.target.value as AppSettings["outputLocation"],
                                 })
                               }
-                              className="px-2.5 py-1.5 rounded-[6px] text-[12.5px] border border-[var(--ot-control-border)] bg-[var(--ot-control)] text-[var(--ot-ink)]"
+                              className="px-3 py-2 rounded-[6px] text-[13px] border border-[var(--ot-control-border)] bg-[var(--ot-control)] text-[var(--ot-ink)]"
                             >
                               <option value="besideOriginal">Next to the original</option>
                               <option value="downloads">Downloads</option>
@@ -822,7 +838,7 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
                               <button
                                 type="button"
                                 onClick={chooseCustomOutputDir}
-                                className="px-2.5 py-1.5 rounded-[6px] text-[12px] font-medium border border-[var(--ot-control-border)] bg-[var(--ot-control)] ot-btn ot-btn-secondary"
+                                className="px-3.5 py-2 rounded-[6px] text-[13px] font-medium border border-[var(--ot-control-border)] bg-[var(--ot-control)] ot-btn ot-btn-secondary"
                               >
                                 Browse…
                               </button>
@@ -846,6 +862,22 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
                             checked={settings.revealInExplorer}
                             label="Reveal results in File Explorer"
                             onChange={(checked) => updateSettings({ revealInExplorer: checked })}
+                          />
+                        </SettingRow>
+
+                        <SettingRow
+                          icon={<Trash2 size={17} strokeWidth={1.75} />}
+                          title="Delete original after conversion"
+                          description="Move the source file to the Windows Recycle Bin once conversion succeeds."
+                          htmlFor={deleteOrigSwitchId}
+                        >
+                          <SwitchToggle
+                            id={deleteOrigSwitchId}
+                            checked={settings.deleteOriginalAfterConversion}
+                            label="Delete original after conversion"
+                            onChange={(checked) =>
+                              updateSettings({ deleteOriginalAfterConversion: checked })
+                            }
                           />
                         </SettingRow>
                       </section>
@@ -966,7 +998,7 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
                             >
                               <div className="flex items-center gap-2">
                                 <kbd
-                                  className={`px-2.5 py-1 rounded-[5px] border text-[11px] ot-mono ${
+                                  className={`px-3 py-1.5 rounded-[6px] border text-[12px] ot-mono ${
                                     recording
                                       ? "border-[var(--ot-accent)] bg-[var(--ot-accent-soft)] text-[var(--ot-accent-text)] animate-pulse"
                                       : "border-[var(--ot-control-border)] bg-[var(--ot-surface-low)] text-[var(--ot-ink)]"
@@ -980,7 +1012,7 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
                                     setHotkeyError(null);
                                     setRecordingSlot(recording ? null : slot);
                                   }}
-                                  className="px-2.5 py-1 rounded-[5px] text-[11.5px] font-medium border border-[var(--ot-control-border)] bg-[var(--ot-control)] ot-btn ot-btn-secondary"
+                                  className="px-3.5 py-1.5 rounded-[6px] text-[12.5px] font-medium border border-[var(--ot-control-border)] bg-[var(--ot-control)] ot-btn ot-btn-secondary"
                                 >
                                   {recording ? "Cancel" : "Change"}
                                 </button>
@@ -1038,14 +1070,14 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
                           <button
                             type="button"
                             onClick={browseExcludedExe}
-                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] text-[12px] font-medium border border-[var(--ot-control-border)] bg-[var(--ot-control)] ot-btn ot-btn-secondary"
+                            className="flex items-center gap-1.5 px-3.5 py-2 rounded-[6px] text-[13px] font-medium border border-[var(--ot-control-border)] bg-[var(--ot-control)] ot-btn ot-btn-secondary"
                           >
-                            <PlusCircle size={13} /> Browse .exe…
+                            <PlusCircle size={14} /> Browse .exe…
                           </button>
                           <button
                             type="button"
                             onClick={openRunningAppsPicker}
-                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] text-[12px] font-medium border border-[var(--ot-control-border)] bg-[var(--ot-control)] ot-btn ot-btn-secondary"
+                            className="flex items-center gap-1.5 px-3.5 py-2 rounded-[6px] text-[13px] font-medium border border-[var(--ot-control-border)] bg-[var(--ot-control)] ot-btn ot-btn-secondary"
                           >
                             Pick running app…
                           </button>
@@ -1321,7 +1353,7 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
                                 pdfCompressionDpi: parseInt(e.target.value, 10) || 150,
                               })
                             }
-                            className="px-2.5 py-1.5 rounded-[6px] text-[12.5px] border border-[var(--ot-control-border)] bg-[var(--ot-control)] text-[var(--ot-ink)]"
+                            className="px-3 py-2 rounded-[6px] text-[13px] border border-[var(--ot-control-border)] bg-[var(--ot-control)] text-[var(--ot-ink)]"
                           >
                             <option value="72">Screen (72 dpi)</option>
                             <option value="150">Balanced (150 dpi)</option>
@@ -1346,12 +1378,12 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
                               placeholder="Auto-detect (PATH, AppData, or custom)"
                               value={settings.ffmpegPath}
                               onChange={(e) => updateSettings({ ffmpegPath: e.target.value })}
-                              className="flex-1 min-w-[180px] px-3 py-1.5 rounded-[6px] text-[12px] ot-mono border border-[var(--ot-control-border)] bg-[var(--ot-control)] ot-input"
+                              className="flex-1 min-w-[180px] px-3 py-2 rounded-[6px] text-[12.5px] ot-mono border border-[var(--ot-control-border)] bg-[var(--ot-control)] ot-input"
                             />
                             <button
                               type="button"
                               onClick={chooseFfmpeg}
-                              className="px-3 py-1.5 rounded-[6px] text-[12px] font-medium border border-[var(--ot-control-border)] bg-[var(--ot-control)] ot-btn ot-btn-secondary"
+                              className="px-3.5 py-2 rounded-[6px] text-[13px] font-medium border border-[var(--ot-control-border)] bg-[var(--ot-control)] ot-btn ot-btn-secondary"
                             >
                               Choose…
                             </button>
@@ -1359,9 +1391,9 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
                               type="button"
                               disabled={downloadingFfmpeg}
                               onClick={downloadFfmpeg}
-                              className="flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] text-[12px] font-semibold bg-[var(--ot-accent)] text-[#181715] ot-btn ot-btn-accent disabled:opacity-50"
+                              className="flex items-center gap-1.5 px-4 py-2 rounded-[6px] text-[13px] font-semibold bg-[var(--ot-accent)] text-[#181715] ot-btn ot-btn-accent disabled:opacity-50"
                             >
-                              <Download size={13} />
+                              <Download size={14} />
                               {downloadingFfmpeg ? "Installing…" : "Download FFmpeg"}
                             </button>
                           </div>
@@ -1424,7 +1456,7 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
                                 hwAccel: e.target.value as AppSettings["hwAccel"],
                               })
                             }
-                            className="px-2.5 py-1.5 rounded-[6px] text-[12.5px] border border-[var(--ot-control-border)] bg-[var(--ot-control)] text-[var(--ot-ink)]"
+                            className="px-3 py-2 rounded-[6px] text-[13px] border border-[var(--ot-control-border)] bg-[var(--ot-control)] text-[var(--ot-ink)]"
                           >
                             <option value="auto">Auto (NVENC / QuickSync)</option>
                             <option value="nvenc">NVIDIA NVENC</option>
@@ -1541,16 +1573,16 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
                                   type="button"
                                   disabled={installingUpdate}
                                   onClick={handleInstallUpdate}
-                                  className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-[6px] text-[12px] font-semibold bg-[var(--ot-accent)] text-[#181715] ot-btn ot-btn-accent disabled:opacity-50"
+                                  className="flex items-center gap-1.5 px-4 py-2 rounded-[6px] text-[13px] font-semibold bg-[var(--ot-accent)] text-[#181715] ot-btn ot-btn-accent disabled:opacity-50"
                                 >
-                                  <Download size={13} />
+                                  <Download size={14} />
                                   {installingUpdate ? "Updating…" : `Install ${updateInfo.latestVersion}`}
                                 </button>
                                 <button
                                   type="button"
                                   disabled={checkingUpdates || installingUpdate}
                                   onClick={handleCheckUpdates}
-                                  className="px-3 py-1.5 rounded-[6px] text-[12px] font-medium border border-[var(--ot-control-border)] bg-[var(--ot-control)] ot-btn ot-btn-secondary disabled:opacity-50"
+                                  className="px-3.5 py-2 rounded-[6px] text-[13px] font-medium border border-[var(--ot-control-border)] bg-[var(--ot-control)] ot-btn ot-btn-secondary disabled:opacity-50"
                                 >
                                   Check again
                                 </button>
@@ -1560,7 +1592,7 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
                                 type="button"
                                 disabled={checkingUpdates || installingUpdate}
                                 onClick={handleCheckUpdates}
-                                className="px-3.5 py-1.5 rounded-[6px] text-[12px] font-semibold bg-[var(--ot-accent)] text-[#181715] ot-btn ot-btn-accent disabled:opacity-50"
+                                className="px-4 py-2 rounded-[6px] text-[13px] font-semibold bg-[var(--ot-accent)] text-[#181715] ot-btn ot-btn-accent disabled:opacity-50"
                               >
                                 {checkingUpdates ? "Checking…" : "Check for updates"}
                               </button>
@@ -1603,7 +1635,7 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
                                 updateChannel: e.target.value as AppSettings["updateChannel"],
                               })
                             }
-                            className="px-2.5 py-1.5 rounded-[6px] text-[12px] border border-[var(--ot-control-border)] bg-[var(--ot-control)] text-[var(--ot-ink)]"
+                            className="px-3 py-2 rounded-[6px] text-[13px] border border-[var(--ot-control-border)] bg-[var(--ot-control)] text-[var(--ot-ink)]"
                           >
                             <option value="stable">Stable</option>
                             <option value="beta">Beta</option>
@@ -1636,7 +1668,7 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
                           <button
                             type="button"
                             onClick={() => setActiveModal("whats-new")}
-                            className="px-3 py-1.5 rounded-[6px] text-[12px] font-medium border border-[var(--ot-control-border)] bg-[var(--ot-control)] ot-btn ot-btn-secondary"
+                            className="px-3.5 py-2 rounded-[6px] text-[13px] font-medium border border-[var(--ot-control-border)] bg-[var(--ot-control)] ot-btn ot-btn-secondary"
                           >
                             View changelog
                           </button>
@@ -1667,7 +1699,7 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
                             <button
                               type="button"
                               onClick={() => setTab("conversion")}
-                              className="px-3 py-1 rounded-[6px] text-[12px] font-medium border border-[var(--ot-control-border)] bg-[var(--ot-control)] ot-btn ot-btn-secondary"
+                              className="px-3.5 py-1.5 rounded-[6px] text-[12.5px] font-medium border border-[var(--ot-control-border)] bg-[var(--ot-control)] ot-btn ot-btn-secondary"
                             >
                               Configure…
                             </button>
@@ -1698,7 +1730,7 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
                           <button
                             type="button"
                             onClick={() => invoke("open_logs_folder")}
-                            className="px-3 py-1.5 rounded-[6px] text-[12px] font-medium border border-[var(--ot-control-border)] bg-[var(--ot-control)] ot-btn ot-btn-secondary"
+                            className="px-3.5 py-2 rounded-[6px] text-[13px] font-medium border border-[var(--ot-control-border)] bg-[var(--ot-control)] ot-btn ot-btn-secondary"
                           >
                             Open folder
                           </button>
@@ -1720,7 +1752,7 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
                           <button
                             type="button"
                             onClick={() => setActiveModal("licenses")}
-                            className="px-3 py-1.5 rounded-[6px] text-[12px] font-medium border border-[var(--ot-control-border)] bg-[var(--ot-control)] ot-btn ot-btn-secondary"
+                            className="px-3.5 py-2 rounded-[6px] text-[13px] font-medium border border-[var(--ot-control-border)] bg-[var(--ot-control)] ot-btn ot-btn-secondary"
                           >
                             View notices
                           </button>
@@ -1848,7 +1880,7 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
                     setActiveModal(null);
                     invoke("cmd_open_batch", { files: [] });
                   }}
-                  className="px-3.5 py-1.5 rounded-[6px] text-[12px] font-semibold bg-[var(--ot-accent)] text-[#181715] ot-btn ot-btn-accent"
+                  className="px-4 py-2 rounded-[6px] text-[13px] font-semibold bg-[var(--ot-accent)] text-[#181715] ot-btn ot-btn-accent"
                 >
                   Open Batch Drop Window
                 </button>
@@ -1860,7 +1892,7 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
                     setTab("about");
                     handleCheckUpdates();
                   }}
-                  className="px-3.5 py-1.5 rounded-[6px] text-[12px] font-semibold bg-[var(--ot-accent)] text-[#181715] ot-btn ot-btn-accent"
+                  className="px-4 py-2 rounded-[6px] text-[13px] font-semibold bg-[var(--ot-accent)] text-[#181715] ot-btn ot-btn-accent"
                 >
                   Check for Updates
                 </button>
@@ -1868,7 +1900,7 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
                 <button
                   type="button"
                   onClick={() => openUrl(REPO_URL)}
-                  className="px-3.5 py-1.5 rounded-[6px] text-[12px] font-semibold bg-[var(--ot-accent)] text-[#181715] ot-btn ot-btn-accent"
+                  className="px-4 py-2 rounded-[6px] text-[13px] font-semibold bg-[var(--ot-accent)] text-[#181715] ot-btn ot-btn-accent"
                 >
                   Open Repository
                 </button>
@@ -1876,7 +1908,7 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
               <button
                 type="button"
                 onClick={() => setActiveModal(null)}
-                className="px-3.5 py-1.5 rounded-[6px] text-[12px] font-medium border border-[var(--ot-control-border)] bg-[var(--ot-control)] ot-btn ot-btn-secondary"
+                className="px-4 py-2 rounded-[6px] text-[13px] font-medium border border-[var(--ot-control-border)] bg-[var(--ot-control)] ot-btn ot-btn-secondary"
               >
                 Close
               </button>
