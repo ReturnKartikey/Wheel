@@ -27,14 +27,16 @@ export function App() {
   }, [windowKind]);
 
   useEffect(() => {
-    invoke<AppSettings>("get_settings")
-      .then((s) => {
-        document.documentElement.setAttribute("data-theme", s.appearanceMode);
-      })
-      .catch(() => {});
+    const syncAttrs = (s: AppSettings) => {
+      document.documentElement.setAttribute("data-theme", s.appearanceMode);
+      document.documentElement.setAttribute("data-reduce-motion", s.reduceMotion ? "true" : "false");
+      document.documentElement.setAttribute("data-backdrop", s.windowBackdrop ?? "mica");
+    };
+
+    invoke<AppSettings>("get_settings").then(syncAttrs).catch(() => {});
 
     const unlisten = listen<AppSettings>("settings:updated", (e) => {
-      document.documentElement.setAttribute("data-theme", e.payload.appearanceMode);
+      syncAttrs(e.payload);
     });
     return () => {
       unlisten.then((fn) => fn());
