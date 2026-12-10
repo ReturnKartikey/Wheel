@@ -762,9 +762,47 @@ pub fn start_drag_monitor(_app: AppHandle, settings: Arc<RwLock<AppSettings>>, w
             let ctrl = held(VK_CONTROL.0 as i32);
             let alt = held(VK_MENU.0 as i32);
 
-            let actions_mode = ctrl && alt;
-            let advanced_mode = shift && (alt || ctrl);
-            let any_trigger = shift || actions_mode;
+            let hotkeys = settings.read().unwrap().drag_hotkeys.clone();
+            let score_binding = |b: &crate::settings::DragKeyBinding| -> Option<u8> {
+                if !b.has_any_trigger() {
+                    return None;
+                }
+                if b.ctrl && !ctrl {
+                    return None;
+                }
+                if b.shift && !shift {
+                    return None;
+                }
+                if b.alt && !alt {
+                    return None;
+                }
+                if let Some(vk) = b.vk {
+                    if !held(vk as i32) {
+                        return None;
+                    }
+                }
+                let exact_bonus = if b.ctrl == ctrl && b.shift == shift && b.alt == alt { 10 } else { 0 };
+                Some(exact_bonus + b.specificity())
+            };
+
+            let mut matched_mode: Option<(bool, bool)> = None; // (advanced_mode, actions_mode)
+            let mut best_score: u8 = 0;
+            for (binding, adv, act) in [
+                (&hotkeys.convert, false, false),
+                (&hotkeys.tools, true, false),
+                (&hotkeys.actions, false, true),
+            ] {
+                if let Some(sc) = score_binding(binding) {
+                    if sc > best_score {
+                        best_score = sc;
+                        matched_mode = Some((adv, act));
+                    }
+                }
+            }
+
+            let actions_mode = matched_mode.map(|(_, a)| a).unwrap_or(false);
+            let advanced_mode = matched_mode.map(|(t, _)| t).unwrap_or(false);
+            let any_trigger = matched_mode.is_some();
 
             let mut cur = POINT::default();
             unsafe {
