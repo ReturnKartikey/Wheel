@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef } from "react";
-import type { RadialItem } from "../types/models";
+import type { RadialItem, WheelStyle } from "../types/models";
 import { SymbolIcon } from "./icons";
 
 interface GlassWheelProps {
@@ -10,6 +10,8 @@ interface GlassWheelProps {
   emptyDetail: string;
   interactive?: boolean;
   size?: number;
+  wheelStyle?: WheelStyle;
+  showHubHints?: boolean;
   onHover?: (index: number | null) => void;
   onSelect?: (index: number) => void;
   onCancel?: () => void;
@@ -22,7 +24,8 @@ function wedgePath(
   r1: number,
   gap: number,
   index: number,
-  count: number
+  count: number,
+  roundedPetals = false
 ): string {
   if (count <= 1) {
     // Full annulus ring with odd-even cutout
@@ -41,7 +44,7 @@ function wedgePath(
   const endAngle = startAngle + slice;
 
   const halfGap = gap * 0.5;
-  const wantedCorner = count > 8 ? 10 : 14;
+  const wantedCorner = roundedPetals ? (count > 8 ? 16 : 22) : (count > 8 ? 10 : 14);
   const limit = (r0 * Math.sin(slice * 0.34) - halfGap) / Math.max(0.01, 1 - Math.sin(slice * 0.34));
   const k = Math.max(4, Math.min(wantedCorner, limit));
 
@@ -107,6 +110,8 @@ export function GlassWheel({
   emptyDetail,
   interactive = true,
   size = 380,
+  wheelStyle = "precisionDial",
+  showHubHints = true,
   onHover,
   onSelect,
   onCancel,
@@ -124,7 +129,8 @@ export function GlassWheel({
   const cy = 190;
   const innerR = 64;
   const outerR = 150;
-  const gap = 4;
+  const roundedPetals = wheelStyle === "roundedPetals";
+  const gap = roundedPetals ? 9 : 4;
   const dense = items.length > 8;
   const labelRadius = innerR + (outerR - innerR) * 0.56;
 
@@ -281,13 +287,14 @@ export function GlassWheel({
 
           {items.map((item, index) => {
             const selected = highlighted === index;
-            const d = wedgePath(cx, cy, innerR, outerR, gap, index, items.length);
+            const d = wedgePath(cx, cy, innerR, outerR, gap, index, items.length, roundedPetals);
             const slice = (2 * Math.PI) / items.length;
             const midAngle = -Math.PI / 2 + slice * index;
             const lx = cx + Math.cos(midAngle) * labelRadius;
             const ly = cy + Math.sin(midAngle) * labelRadius;
-            const liftX = selected ? Math.cos(midAngle) * 5 : 0;
-            const liftY = selected ? Math.sin(midAngle) * 5 : 0;
+            const liftDist = roundedPetals ? 7 : 5;
+            const liftX = selected ? Math.cos(midAngle) * liftDist : 0;
+            const liftY = selected ? Math.sin(midAngle) * liftDist : 0;
 
             return (
               <g
@@ -345,7 +352,7 @@ export function GlassWheel({
       )}
 
       {/* Center Liquid Glass Hub Lens */}
-      {items.length > 0 && (
+      {items.length > 0 && showHubHints && (
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
           <div
             className="px-3.5 h-[34px] max-w-[116px] rounded-full flex items-center justify-center"

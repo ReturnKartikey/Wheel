@@ -1,21 +1,40 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useState } from "react";
-import type { WheelPresentationPayload } from "../types/models";
+import type { AppSettings, WheelPresentationPayload } from "../types/models";
 import { GlassWheel } from "./GlassWheel";
 
 export function WheelOverlayWindow() {
   const [state, setState] = useState<WheelPresentationPayload | null>(null);
+  const [wheelSettings, setWheelSettings] = useState<{
+    wheelStyle: NonNullable<AppSettings["wheelStyle"]>;
+    showWheelHints: boolean;
+  }>({ wheelStyle: "precisionDial", showWheelHints: true });
 
   useEffect(() => {
     invoke<WheelPresentationPayload>("cmd_wheel_get_state")
       .then(setState)
       .catch(() => {});
+    invoke<AppSettings>("get_settings")
+      .then((s) =>
+        setWheelSettings({
+          wheelStyle: s.wheelStyle ?? "precisionDial",
+          showWheelHints: s.showWheelHints ?? true,
+        })
+      )
+      .catch(() => {});
     const unlisten = listen<WheelPresentationPayload>("wheel:update", (e) => {
       setState(e.payload);
     });
+    const unlistenSettings = listen<AppSettings>("settings:updated", (e) => {
+      setWheelSettings({
+        wheelStyle: e.payload.wheelStyle ?? "precisionDial",
+        showWheelHints: e.payload.showWheelHints ?? true,
+      });
+    });
     return () => {
       unlisten.then((fn) => fn());
+      unlistenSettings.then((fn) => fn());
     };
   }, []);
 
@@ -49,6 +68,8 @@ export function WheelOverlayWindow() {
         emptyDetail={state.emptyDetail}
         interactive={state.interactive}
         size={380}
+        wheelStyle={wheelSettings.wheelStyle}
+        showHubHints={wheelSettings.showWheelHints}
         onHover={(index) => {
           void invoke("cmd_wheel_hover", { index });
         }}
