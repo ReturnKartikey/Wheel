@@ -47,7 +47,6 @@ import {
   type ToolID,
 } from "../types/formats";
 import {
-  formatDragBinding,
   type AppSettings,
   type IslandStatePayload,
   type OutputLocation,
@@ -180,6 +179,7 @@ export function BatchWindow() {
   });
   const [mode, setMode] = useState<"convert" | "tools">("convert");
   const [selectedConvertId, setSelectedConvertId] = useState<string | null>("convert:webp");
+  const [selectedQueuePath, setSelectedQueuePath] = useState<string | null>(null);
   const [selectedToolEntryId, setSelectedToolEntryId] = useState<string>("editImage");
   const [toolCategory, setToolCategory] = useState<ToolCategoryId>("all");
   const [toolFilter, setToolFilter] = useState("");
@@ -285,14 +285,22 @@ export function BatchWindow() {
     }
   };
 
-  const removeFile = (target: string) => {
-    const next = paths.filter((p) => p !== target);
-    setPaths(next);
-    inspect(next);
-  };
+  const removeFile = useCallback(
+    (target: string) => {
+      const idx = paths.indexOf(target);
+      const next = paths.filter((p) => p !== target);
+      setPaths(next);
+      inspect(next);
+      if (selectedQueuePath === target) {
+        setSelectedQueuePath(next[idx] ?? next[idx - 1] ?? null);
+      }
+    },
+    [paths, selectedQueuePath, inspect]
+  );
 
   const clearAll = () => {
     setPaths([]);
+    setSelectedQueuePath(null);
     inspect([]);
     setActionToast(null);
   };
@@ -466,11 +474,50 @@ export function BatchWindow() {
     return false;
   }, [paths.length, selectedToolEntry, availableToolsMap, availableActionsMap]);
 
-  const hotkeyLabel = formatDragBinding(settings?.dragHotkeys?.convert);
   const qualityPct = Math.round((settings?.jpegQuality ?? 0.9) * 100);
   const encodingSummary = `${qualityPct}% · ${
     settings?.compressionPreset === "strong" ? "Strong" : "Balanced"
   }${settings?.preserveMetadata ? " · EXIF" : ""}`;
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && !e.altKey && e.key.toLowerCase() === "o") {
+        e.preventDefault();
+        void addFilesViaDialog();
+        return;
+      }
+      if (mod && !e.altKey && e.key === ",") {
+        e.preventDefault();
+        void invoke("cmd_open_settings", { tab: null });
+        return;
+      }
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+
+      if (paths.length > 0 && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+        e.preventDefault();
+        const curIdx = selectedQueuePath ? paths.indexOf(selectedQueuePath) : -1;
+        const nextIdx =
+          e.key === "ArrowDown"
+            ? (curIdx + 1) % paths.length
+            : (curIdx - 1 + paths.length) % paths.length;
+        setSelectedQueuePath(paths[nextIdx]);
+        return;
+      }
+
+      if (e.key === "Delete" && paths.length > 0) {
+        e.preventDefault();
+        const target =
+          selectedQueuePath && paths.includes(selectedQueuePath)
+            ? selectedQueuePath
+            : paths[0];
+        removeFile(target);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [paths, selectedQueuePath, removeFile]);
 
   return (
     <div
@@ -489,11 +536,11 @@ export function BatchWindow() {
         isMaximized={isMaximized}
         onToggleMaximize={toggleMaximize}
         center={
-          <div className="inline-flex p-0.5 rounded-[7px] border border-[var(--ot-control-border)] bg-[var(--ot-card)]">
+          <div className="inline-flex p-1 rounded-[8px] border border-[var(--ot-control-border)] bg-[var(--ot-card)]">
             <button
               type="button"
               onClick={() => setMode("convert")}
-              className={`px-3.5 py-1 rounded-[5px] text-[12px] font-medium ot-btn ${
+              className={`px-5 py-1.5 rounded-[6px] text-[13.5px] font-medium ot-btn ${
                 mode === "convert"
                   ? "bg-[var(--ot-surface-high)] text-[var(--ot-ink)]"
                   : "text-[var(--ot-ink-muted)] hover:text-[var(--ot-ink)]"
@@ -504,14 +551,13 @@ export function BatchWindow() {
             <button
               type="button"
               onClick={() => setMode("tools")}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-1 rounded-[5px] text-[12px] font-medium ot-btn ${
+              className={`px-5 py-1.5 rounded-[6px] text-[13.5px] font-medium ot-btn ${
                 mode === "tools"
                   ? "bg-[var(--ot-surface-high)] text-[var(--ot-ink)]"
                   : "text-[var(--ot-ink-muted)] hover:text-[var(--ot-ink)]"
               }`}
             >
-              <span>Tools</span>
-              <span className="text-[11px] ot-mono text-[var(--ot-ink-muted)]">{TOOL_CATALOG.length}</span>
+              Tools
             </button>
           </div>
         }
@@ -521,27 +567,18 @@ export function BatchWindow() {
               <button
                 type="button"
                 onClick={() => invoke("cmd_open_settings", { tab: "about" })}
-                className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] text-[11px] font-semibold bg-[var(--ot-accent)] text-[#181715] ot-btn ot-btn-accent"
+                className="hidden sm:inline-flex items-center gap-1 px-3 py-1.5 rounded-[6px] text-[12px] font-semibold bg-[var(--ot-accent)] text-[#181715] ot-btn ot-btn-accent"
               >
                 Update {availableUpdate.latestVersion}
               </button>
             )}
             <button
               type="button"
-              onClick={() => invoke("cmd_open_settings", { tab: "general" })}
-              title="Customize Explorer drag shortcut"
-              className="hidden md:inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] text-[11px] ot-mono border border-[var(--ot-control-border)] bg-[var(--ot-card)] text-[var(--ot-ink-muted)] hover:text-[var(--ot-ink)] ot-btn"
-            >
-              <span className="text-[var(--ot-ink)]">{hotkeyLabel}</span>
-              <span>+ Drag</span>
-            </button>
-            <button
-              type="button"
               aria-label="Open Settings"
               onClick={() => invoke("cmd_open_settings", { tab: null })}
-              className="w-8 h-8 flex items-center justify-center rounded-[6px] text-[var(--ot-ink-muted)] hover:text-[var(--ot-ink)] hover:bg-[var(--ot-surface-high)]/60 ot-btn"
+              className="w-10 h-10 flex items-center justify-center rounded-[7px] text-[var(--ot-ink-muted)] hover:text-[var(--ot-ink)] hover:bg-[var(--ot-surface-high)]/60 ot-btn"
             >
-              <Settings size={15} />
+              <Settings size={18} />
             </button>
           </div>
         }
@@ -550,13 +587,12 @@ export function BatchWindow() {
       {/* Main Split Workstation */}
       <div className="flex-1 flex flex-col md:flex-row min-h-0 overflow-hidden">
         {/* Left Sidebar */}
-        <aside className="md:w-[236px] shrink-0 max-h-[42vh] md:max-h-none border-b md:border-b-0 md:border-r border-[var(--ot-border-subtle)] bg-[var(--ot-sidebar)] flex flex-col justify-between overflow-hidden">
+        <aside className="md:w-[254px] shrink-0 max-h-[42vh] md:max-h-none border-b md:border-b-0 md:border-r border-[var(--ot-border-subtle)] bg-[var(--ot-sidebar)] flex flex-col justify-between overflow-hidden">
           {mode === "convert" ? (
             <>
-              <div className="flex-1 min-h-0 overflow-y-auto px-3 py-3.5">
-                <div className="flex items-center justify-between px-2 pb-2 text-[10.5px] font-semibold uppercase tracking-[0.07em] text-[var(--ot-ink-muted)]">
+              <div className="flex-1 min-h-0 overflow-y-auto px-3.5 py-4">
+                <div className="flex items-center justify-between px-2 pb-2.5 text-[11.5px] font-semibold uppercase tracking-[0.07em] text-[var(--ot-ink-muted)]">
                   <span>Target format</span>
-                  <span className="ot-mono">{convertCards.length}</span>
                 </div>
                 {paths.length > 0 && inspection.conversionItems.length === 0 ? (
                   <div className="p-3 rounded-[7px] border border-[var(--ot-border-subtle)] bg-[var(--ot-card)] text-[11.5px] text-[var(--ot-ink-muted)]">
@@ -579,7 +615,7 @@ export function BatchWindow() {
                           onDoubleClick={() => {
                             if (card.item) runRadialItem(card.item);
                           }}
-                          className={`relative w-full px-2.5 py-2 rounded-[7px] text-left flex items-center justify-between gap-2 ot-btn border ${
+                          className={`relative w-full px-3 py-2.5 rounded-[7px] text-left flex items-center justify-between gap-2 ot-btn border ${
                             isSelected
                               ? "bg-[var(--ot-card)] border-[var(--ot-card-border)] text-[var(--ot-ink)] shadow-[0_1px_2px_rgba(0,0,0,0.04)]"
                               : "border-transparent text-[var(--ot-ink-muted)] ot-row-hover hover:text-[var(--ot-ink)]"
@@ -591,10 +627,10 @@ export function BatchWindow() {
                                 isSelected ? "bg-[var(--ot-accent)]" : "bg-transparent"
                               }`}
                             />
-                            <span className="text-[13px] font-medium truncate">{card.label}</span>
+                            <span className="text-[14px] font-medium truncate">{card.label}</span>
                           </span>
                           <span
-                            className={`text-[11px] ot-mono shrink-0 ${
+                            className={`text-[12px] ot-mono shrink-0 ${
                               isSelected ? "text-[var(--ot-accent-text)] font-semibold" : "text-[var(--ot-ink-subtle)]"
                             }`}
                           >
@@ -608,20 +644,20 @@ export function BatchWindow() {
               </div>
 
               {/* Encoding Status Card */}
-              <div className="p-3 border-t border-[var(--ot-border-subtle)] shrink-0">
-                <div className="rounded-[8px] border border-[var(--ot-card-border)] bg-[var(--ot-card)] px-3 py-2.5 flex flex-col gap-1">
+              <div className="p-3.5 border-t border-[var(--ot-border-subtle)] shrink-0">
+                <div className="rounded-[8px] border border-[var(--ot-card-border)] bg-[var(--ot-card)] px-3.5 py-3 flex flex-col gap-1">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[12px] font-medium text-[var(--ot-ink)]">Encoding</span>
+                    <span className="text-[13px] font-medium text-[var(--ot-ink)]">Encoding</span>
                     <button
                       type="button"
                       onClick={() => invoke("cmd_open_settings", { tab: "conversion" })}
-                      className="text-[11.5px] font-medium text-[var(--ot-accent-text)] hover:underline"
+                      className="text-[12px] font-medium text-[var(--ot-accent-text)] hover:underline"
                     >
                       Adjust
                     </button>
                   </div>
-                  <div className="flex items-center gap-1.5 text-[11px] ot-mono text-[var(--ot-ink-muted)] truncate">
-                    <SlidersHorizontal size={11} className="shrink-0" />
+                  <div className="flex items-center gap-1.5 text-[12px] ot-mono text-[var(--ot-ink-muted)] truncate">
+                    <SlidersHorizontal size={12} className="shrink-0" />
                     <span className="truncate">{encodingSummary}</span>
                   </div>
                 </div>
@@ -629,10 +665,9 @@ export function BatchWindow() {
             </>
           ) : (
             <>
-              <div className="flex-1 min-h-0 overflow-y-auto px-3 py-3.5">
-                <div className="flex items-center justify-between px-2 pb-2 text-[10.5px] font-semibold uppercase tracking-[0.07em] text-[var(--ot-ink-muted)]">
+              <div className="flex-1 min-h-0 overflow-y-auto px-3.5 py-4">
+                <div className="flex items-center justify-between px-2 pb-2.5 text-[11.5px] font-semibold uppercase tracking-[0.07em] text-[var(--ot-ink-muted)]">
                   <span>Categories</span>
-                  <span className="ot-mono">{TOOL_CATALOG.length}</span>
                 </div>
                 <div className="flex flex-col gap-0.5">
                   {CATEGORIES_NAV.map((cat) => {
@@ -642,7 +677,7 @@ export function BatchWindow() {
                         key={cat.id}
                         type="button"
                         onClick={() => setToolCategory(cat.id)}
-                        className={`relative w-full px-2.5 py-2 rounded-[7px] text-left flex items-center justify-between gap-2 ot-btn border ${
+                        className={`relative w-full px-3 py-2.5 rounded-[7px] text-left flex items-center justify-between gap-2 ot-btn border ${
                           active
                             ? "bg-[var(--ot-card)] border-[var(--ot-card-border)] text-[var(--ot-ink)] shadow-[0_1px_2px_rgba(0,0,0,0.04)]"
                             : "border-transparent text-[var(--ot-ink-muted)] ot-row-hover hover:text-[var(--ot-ink)]"
@@ -654,10 +689,10 @@ export function BatchWindow() {
                               active ? "bg-[var(--ot-accent)]" : "bg-transparent"
                             }`}
                           />
-                          <span className="text-[13px] font-medium truncate">{cat.label}</span>
+                          <span className="text-[14px] font-medium truncate">{cat.label}</span>
                         </span>
                         <span
-                          className={`text-[11px] ot-mono shrink-0 ${
+                          className={`text-[12px] ot-mono shrink-0 ${
                             active ? "text-[var(--ot-accent-text)] font-semibold" : "text-[var(--ot-ink-subtle)]"
                           }`}
                         >
@@ -670,16 +705,16 @@ export function BatchWindow() {
               </div>
 
               {/* Selected Tool Card */}
-              <div className="p-3 border-t border-[var(--ot-border-subtle)] shrink-0">
-                <div className="rounded-[8px] border border-[var(--ot-card-border)] bg-[var(--ot-card)] px-3 py-2.5 flex flex-col gap-1">
+              <div className="p-3.5 border-t border-[var(--ot-border-subtle)] shrink-0">
+                <div className="rounded-[8px] border border-[var(--ot-card-border)] bg-[var(--ot-card)] px-3.5 py-3 flex flex-col gap-1">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11.5px] font-medium text-[var(--ot-ink-muted)]">Selected Tool</span>
-                    <span className="text-[10px] ot-mono font-semibold uppercase tracking-wider text-[var(--ot-accent-text)]">
+                    <span className="text-[12px] font-medium text-[var(--ot-ink-muted)]">Selected Tool</span>
+                    <span className="text-[10.5px] ot-mono font-semibold uppercase tracking-wider text-[var(--ot-accent-text)]">
                       LOCAL
                     </span>
                   </div>
-                  <div className="flex items-center gap-2 text-[12.5px] font-medium text-[var(--ot-ink)] truncate">
-                    <selectedToolEntry.Icon size={13} className="text-[var(--ot-accent)] shrink-0" />
+                  <div className="flex items-center gap-2 text-[13.5px] font-medium text-[var(--ot-ink)] truncate">
+                    <selectedToolEntry.Icon size={14} className="text-[var(--ot-accent)] shrink-0" />
                     <span className="truncate">{selectedToolEntry.label}</span>
                   </div>
                 </div>
@@ -691,12 +726,12 @@ export function BatchWindow() {
         {/* Right Main Content Area */}
         <section className="flex-1 flex flex-col min-w-0 overflow-hidden bg-[var(--ot-bg)]">
           {/* Sub-header Bar */}
-          <div className="px-5 py-3 flex flex-wrap items-center justify-between gap-3 shrink-0 border-b border-[var(--ot-border-subtle)]">
+          <div className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 shrink-0 border-b border-[var(--ot-border-subtle)]">
             {mode === "convert" ? (
               <>
                 <div className="flex items-center gap-2.5">
-                  <span className="text-[13.5px] font-semibold">Queue</span>
-                  <span className="px-2 py-0.5 rounded-[5px] bg-[var(--ot-card)] border border-[var(--ot-card-border)] text-[11px] ot-mono text-[var(--ot-ink-muted)]">
+                  <span className="text-[14.5px] font-semibold">Queue</span>
+                  <span className="px-2 py-0.5 rounded-[5px] bg-[var(--ot-card)] border border-[var(--ot-card-border)] text-[12px] ot-mono text-[var(--ot-ink-muted)]">
                     {paths.length} / 100
                   </span>
                 </div>
@@ -705,37 +740,34 @@ export function BatchWindow() {
                     <button
                       type="button"
                       onClick={clearAll}
-                      className="flex items-center gap-1 px-2.5 py-1.5 rounded-[6px] text-[12px] font-medium border border-[var(--ot-control-border)] bg-[var(--ot-card)] text-[var(--ot-ink-muted)] ot-btn ot-btn-secondary"
+                      className="flex items-center gap-1.5 px-3.5 py-2 rounded-[6px] text-[13.5px] font-medium border border-[var(--ot-control-border)] bg-[var(--ot-card)] text-[var(--ot-ink-muted)] ot-btn ot-btn-secondary"
                     >
-                      <Trash2 size={13} /> Clear
+                      <Trash2 size={15} /> Clear
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={() => addFilesViaDialog()}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] text-[12px] font-medium border border-[var(--ot-control-border)] bg-[var(--ot-card)] text-[var(--ot-ink)] ot-btn ot-btn-secondary"
+                    className="flex items-center gap-1.5 px-4 py-2 rounded-[6px] text-[13.5px] font-medium border border-[var(--ot-control-border)] bg-[var(--ot-card)] text-[var(--ot-ink)] ot-btn ot-btn-secondary"
                   >
-                    <Plus size={13} /> Add files
+                    <Plus size={15} /> Add files
                   </button>
                 </div>
               </>
             ) : (
               <>
                 <div className="flex items-center gap-2.5">
-                  <span className="text-[13.5px] font-semibold">Tools</span>
-                  <span className="px-2 py-0.5 rounded-[5px] bg-[var(--ot-card)] border border-[var(--ot-card-border)] text-[11px] ot-mono text-[var(--ot-ink-muted)]">
-                    {visibleTools.length}
-                  </span>
+                  <span className="text-[14.5px] font-semibold">Tools</span>
                   {paths.length > 0 && (
-                    <span className="px-2 py-0.5 rounded-[5px] bg-[var(--ot-accent-soft)] border border-[var(--ot-accent)]/30 text-[11px] ot-mono text-[var(--ot-accent-text)]">
+                    <span className="px-2 py-0.5 rounded-[5px] bg-[var(--ot-accent-soft)] border border-[var(--ot-accent)]/30 text-[12px] ot-mono text-[var(--ot-accent-text)]">
                       {paths.length} queued
                     </span>
                   )}
                 </div>
                 <div className="flex items-center gap-2">
-                  <div className="relative h-[30px] w-[180px] sm:w-[220px] flex items-center rounded-[6px] border border-[var(--ot-control-border)] bg-[var(--ot-card)] focus-within:border-[var(--ot-accent)] focus-within:ring-1 focus-within:ring-[var(--ot-accent)] transition-colors">
+                  <div className="relative h-[34px] w-[195px] sm:w-[240px] flex items-center rounded-[6px] border border-[var(--ot-control-border)] bg-[var(--ot-card)] focus-within:border-[var(--ot-accent)] focus-within:ring-1 focus-within:ring-[var(--ot-accent)] transition-colors">
                     <Search
-                      size={13}
+                      size={14}
                       className="ml-2.5 text-[var(--ot-ink-muted)] shrink-0 pointer-events-none"
                     />
                     <input
@@ -747,7 +779,7 @@ export function BatchWindow() {
                       placeholder="Filter tools..."
                       value={toolFilter}
                       onChange={(e) => setToolFilter(e.target.value)}
-                      className="w-full h-full px-2 bg-transparent text-[16px] sm:text-[12px] text-[var(--ot-ink)] placeholder:text-[var(--ot-ink-muted)] outline-none appearance-none [&::-webkit-search-cancel-button]:hidden"
+                      className="w-full h-full px-2 bg-transparent text-[16px] sm:text-[13px] text-[var(--ot-ink)] placeholder:text-[var(--ot-ink-muted)] outline-none appearance-none [&::-webkit-search-cancel-button]:hidden"
                     />
                     {toolFilter && (
                       <button
@@ -759,7 +791,7 @@ export function BatchWindow() {
                         }}
                         className="mr-1.5 text-[var(--ot-ink-muted)] hover:text-[var(--ot-ink)] p-0.5"
                       >
-                        <X size={12} />
+                        <X size={13} />
                       </button>
                     )}
                   </div>
@@ -767,17 +799,17 @@ export function BatchWindow() {
                     <button
                       type="button"
                       onClick={clearAll}
-                      className="flex items-center gap-1 px-2.5 py-1.5 rounded-[6px] text-[12px] font-medium border border-[var(--ot-control-border)] bg-[var(--ot-card)] text-[var(--ot-ink-muted)] ot-btn ot-btn-secondary"
+                      className="flex items-center gap-1.5 px-3.5 py-2 rounded-[6px] text-[13.5px] font-medium border border-[var(--ot-control-border)] bg-[var(--ot-card)] text-[var(--ot-ink-muted)] ot-btn ot-btn-secondary"
                     >
-                      <Trash2 size={13} /> Clear
+                      <Trash2 size={15} /> Clear
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={() => addFilesViaDialog()}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] text-[12px] font-medium border border-[var(--ot-control-border)] bg-[var(--ot-card)] text-[var(--ot-ink)] ot-btn ot-btn-secondary"
+                    className="flex items-center gap-1.5 px-4 py-2 rounded-[6px] text-[13.5px] font-medium border border-[var(--ot-control-border)] bg-[var(--ot-card)] text-[var(--ot-ink)] ot-btn ot-btn-secondary"
                   >
-                    <Plus size={13} /> Add files
+                    <Plus size={15} /> Add files
                   </button>
                 </div>
               </>
@@ -792,15 +824,15 @@ export function BatchWindow() {
           >
             {mode === "convert" ? (
               paths.length === 0 ? (
-                <div className="flex-1 flex flex-col items-center justify-center p-6 text-center gap-3.5">
-                  <div className="w-10 h-10 rounded-[8px] border border-[var(--ot-card-border)] bg-[var(--ot-card)] text-[var(--ot-accent)] flex items-center justify-center shadow-[0_1px_2px_rgba(0,0,0,0.06)]">
-                    <Upload size={18} strokeWidth={2} />
+                <div className="flex-1 flex flex-col items-center justify-center p-6 text-center gap-4">
+                  <div className="w-12 h-12 rounded-[9px] border border-[var(--ot-card-border)] bg-[var(--ot-card)] text-[var(--ot-accent)] flex items-center justify-center shadow-[0_1px_2px_rgba(0,0,0,0.06)]">
+                    <Upload size={20} strokeWidth={2} />
                   </div>
                   <div>
-                    <h2 className="text-[16px] font-semibold tracking-tight text-[var(--ot-ink)]">
+                    <h2 className="text-[18px] font-semibold tracking-tight text-[var(--ot-ink)]">
                       Drop files to convert to {activeFormatLabel}
                     </h2>
-                    <p className="text-[12px] text-[var(--ot-ink-muted)] mt-1">
+                    <p className="text-[13px] text-[var(--ot-ink-muted)] mt-1">
                       Up to 100 local files · 100% offline processing
                     </p>
                   </div>
@@ -808,7 +840,7 @@ export function BatchWindow() {
                     {["PNG", "JPG", "HEIC", "PDF", "MP4", "WAV"].map((ext) => (
                       <span
                         key={ext}
-                        className="px-2 py-0.5 rounded-[5px] border border-[var(--ot-card-border)] bg-[var(--ot-card)] text-[10.5px] ot-mono text-[var(--ot-ink-muted)]"
+                        className="px-2.5 py-0.5 rounded-[5px] border border-[var(--ot-card-border)] bg-[var(--ot-card)] text-[11.5px] ot-mono text-[var(--ot-ink-muted)]"
                       >
                         {ext}
                       </span>
@@ -817,43 +849,53 @@ export function BatchWindow() {
                   <button
                     type="button"
                     onClick={() => addFilesViaDialog()}
-                    className="mt-1 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-[6px] text-[12.5px] font-medium border border-[var(--ot-control-border)] bg-[var(--ot-card)] text-[var(--ot-ink)] ot-btn ot-btn-secondary"
+                    className="mt-1 inline-flex items-center gap-2 px-5 py-2.5 rounded-[7px] text-[14px] font-medium border border-[var(--ot-control-border)] bg-[var(--ot-card)] text-[var(--ot-ink)] ot-btn ot-btn-secondary"
                   >
-                    <FolderOpen size={14} className="text-[var(--ot-ink-muted)]" /> Browse files
+                    <FolderOpen size={16} className="text-[var(--ot-ink-muted)]" /> Browse files
                   </button>
                 </div>
               ) : (
                 <ul className="flex-1 overflow-y-auto divide-y divide-[var(--ot-border-subtle)] m-0 p-0 list-none">
-                  {inspection.entries.map((entry) => (
-                    <li
-                      key={entry.path}
-                      className="flex items-center gap-3 px-5 py-2.5 text-[13px] ot-row-hover"
-                    >
-                      <SymbolIcon
-                        name={entry.format ? FORMAT_META[entry.format].category : "file-text"}
-                        size={15}
-                        className="text-[var(--ot-accent)] shrink-0"
-                      />
-                      <span className="flex-1 min-w-0 font-medium truncate">{entry.name}</span>
-                      {entry.error ? (
-                        <span className="text-[11px] text-[var(--ot-error)] shrink-0 truncate max-w-[200px]">
-                          {entry.error}
-                        </span>
-                      ) : (
-                        <span className="text-[11.5px] ot-mono text-[var(--ot-ink-muted)] shrink-0">
-                          {entry.format?.toUpperCase()} · {formatSize(entry.size)}
-                        </span>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => removeFile(entry.path)}
-                        className="p-1 rounded text-[var(--ot-ink-muted)] hover:text-[var(--ot-error)] ot-btn"
-                        aria-label={`Remove ${entry.name}`}
+                  {inspection.entries.map((entry) => {
+                    const rowSelected = selectedQueuePath === entry.path;
+                    return (
+                      <li
+                        key={entry.path}
+                        onClick={() => setSelectedQueuePath(entry.path)}
+                        aria-selected={rowSelected}
+                        className={`flex items-center gap-3 px-5 py-3 text-[14px] cursor-default transition-colors ${
+                          rowSelected ? "bg-[var(--ot-accent-soft)]/60" : "ot-row-hover"
+                        }`}
                       >
-                        <X size={14} />
-                      </button>
-                    </li>
-                  ))}
+                        <SymbolIcon
+                          name={entry.format ? FORMAT_META[entry.format].category : "file-text"}
+                          size={15}
+                          className="text-[var(--ot-accent)] shrink-0"
+                        />
+                        <span className="flex-1 min-w-0 font-medium truncate">{entry.name}</span>
+                        {entry.error ? (
+                          <span className="text-[11px] text-[var(--ot-error)] shrink-0 truncate max-w-[200px]">
+                            {entry.error}
+                          </span>
+                        ) : (
+                          <span className="text-[11.5px] ot-mono text-[var(--ot-ink-muted)] shrink-0">
+                            {entry.format?.toUpperCase()} · {formatSize(entry.size)}
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            removeFile(entry.path);
+                          }}
+                          className="p-1 rounded text-[var(--ot-ink-muted)] hover:text-[var(--ot-error)] ot-btn"
+                          aria-label={`Remove ${entry.name}`}
+                        >
+                          <X size={14} />
+                        </button>
+                      </li>
+                    );
+                  })}
                 </ul>
               )
             ) : (
@@ -916,7 +958,7 @@ export function BatchWindow() {
                               }
                               onClick={() => setSelectedToolEntryId(entry.id)}
                               onDoubleClick={() => void executeCatalogEntry(entry)}
-                              className={`ot-btn text-left px-3 py-2.5 rounded-[7px] border flex items-center gap-2.5 ${
+                              className={`ot-btn text-left px-3.5 py-3 rounded-[7px] border flex items-center gap-2.5 ${
                                 dimmed
                                   ? "border-[var(--ot-border-subtle)] bg-[var(--ot-surface-low)] text-[var(--ot-ink-subtle)] opacity-45 cursor-not-allowed"
                                   : isSelected
@@ -925,7 +967,7 @@ export function BatchWindow() {
                               }`}
                             >
                               <entry.Icon
-                                size={14}
+                                size={15}
                                 strokeWidth={1.85}
                                 className={
                                   isSelected && !dimmed
@@ -933,7 +975,7 @@ export function BatchWindow() {
                                     : "text-[var(--ot-ink-muted)] shrink-0"
                                 }
                               />
-                              <span className="text-[12.5px] font-medium truncate">{entry.label}</span>
+                              <span className="text-[13.5px] font-medium truncate">{entry.label}</span>
                             </button>
                           );
                         })}
@@ -1023,13 +1065,13 @@ export function BatchWindow() {
           </div>
 
           {/* Pinned Footer CTA Bar (No status dots) */}
-          <footer className="px-5 py-3 border-t border-[var(--ot-border-subtle)] bg-[var(--ot-bg)] flex items-center justify-between gap-3 shrink-0">
+          <footer className="px-5 py-3.5 border-t border-[var(--ot-border-subtle)] bg-[var(--ot-bg)] flex items-center justify-between gap-3 shrink-0">
             <div className="flex items-center gap-2 min-w-0">
               <label
                 htmlFor={outputSelectId}
-                className="inline-flex items-center gap-2 px-2.5 py-1 rounded-[6px] border border-[var(--ot-control-border)] bg-[var(--ot-card)] text-[12px] text-[var(--ot-ink-muted)]"
+                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-[6px] border border-[var(--ot-control-border)] bg-[var(--ot-card)] text-[13.5px] text-[var(--ot-ink-muted)]"
               >
-                <FolderOpen size={13} className="shrink-0" />
+                <FolderOpen size={15} className="shrink-0" />
                 <span>Output:</span>
                 <select
                   id={outputSelectId}
@@ -1052,7 +1094,7 @@ export function BatchWindow() {
                 </select>
               </label>
               {paths.length > 0 && (
-                <span className="hidden sm:inline ot-mono text-[11px] text-[var(--ot-ink-subtle)] shrink-0">
+                <span className="hidden sm:inline ot-mono text-[12px] text-[var(--ot-ink-subtle)] shrink-0">
                   {formatSize(totalBytes)}
                 </span>
               )}
@@ -1069,7 +1111,7 @@ export function BatchWindow() {
                     void runRadialItem(selectedConvertItem);
                   }
                 }}
-                className="px-4 py-1.5 rounded-[6px] text-[12.5px] font-semibold bg-[var(--ot-accent)] text-[#181715] ot-btn ot-btn-accent disabled:opacity-45 shrink-0"
+                className="px-5 py-2.5 rounded-[7px] text-[14px] font-semibold bg-[var(--ot-accent)] text-[#181715] ot-btn ot-btn-accent disabled:opacity-45 shrink-0"
               >
                 {paths.length > 0 && selectedConvertItem
                   ? `Convert ${paths.length} ${paths.length === 1 ? "File" : "Files"} to ${selectedConvertItem.label}`
@@ -1080,7 +1122,7 @@ export function BatchWindow() {
                 type="button"
                 disabled={paths.length > 0 && !selectedToolAvailable}
                 onClick={() => void executeCatalogEntry(selectedToolEntry)}
-                className="px-4 py-1.5 rounded-[6px] text-[12.5px] font-semibold bg-[var(--ot-accent)] text-[#181715] ot-btn ot-btn-accent disabled:opacity-45 shrink-0"
+                className="px-5 py-2.5 rounded-[7px] text-[14px] font-semibold bg-[var(--ot-accent)] text-[#181715] ot-btn ot-btn-accent disabled:opacity-45 shrink-0"
               >
                 Open {selectedToolEntry.label}
               </button>
