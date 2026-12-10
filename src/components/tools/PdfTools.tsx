@@ -39,7 +39,7 @@ export function AnnotatePdfTool({ session }: { session: ToolSessionPayload }) {
   }, [file]);
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-[var(--ot-bg)] text-[var(--ot-ink)]">
+    <div className="h-full w-full flex-1 min-h-0 flex flex-col bg-[var(--ot-bg)] text-[var(--ot-ink)]">
       <div className="shrink-0 px-4 py-2 border-b border-[var(--ot-card-border)] bg-[var(--ot-sidebar)] flex items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="text-[13.5px] font-semibold truncate">

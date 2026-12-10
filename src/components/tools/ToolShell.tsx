@@ -78,7 +78,7 @@ export function ToolShell({
   children,
 }: ToolShellProps) {
   return (
-    <div className="h-screen w-screen flex overflow-hidden bg-[var(--ot-bg)] text-[var(--ot-ink)] ot-panel-enter">
+    <div className="h-full w-full flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden bg-[var(--ot-bg)] text-[var(--ot-ink)] ot-panel-enter">
       {/* Main Interactive Stage */}
       <div className="flex-1 min-w-0 flex flex-col relative">
         <div
@@ -103,7 +103,7 @@ export function ToolShell({
 
       {/* Right Parameter Sidebar */}
       <form
-        className="w-[356px] shrink-0 flex flex-col border-l border-[var(--ot-card-border)] bg-[var(--ot-bg)]"
+        className="w-full md:w-[356px] max-h-[48vh] md:max-h-none shrink-0 flex flex-col border-t md:border-t-0 md:border-l border-[var(--ot-card-border)] bg-[var(--ot-bg)]"
         onSubmit={(e) => {
           e.preventDefault();
           if (!busy && canApply) onApply();
@@ -189,7 +189,7 @@ export function FormShell({
 }: FormShellProps) {
   return (
     <form
-      className="h-screen w-screen flex flex-col bg-[var(--ot-bg)] text-[var(--ot-ink)] ot-panel-enter"
+      className="h-full w-full flex-1 min-h-0 flex flex-col bg-[var(--ot-bg)] text-[var(--ot-ink)] ot-panel-enter"
       onSubmit={(e) => {
         e.preventDefault();
         if (!busy && canApply) onApply();
