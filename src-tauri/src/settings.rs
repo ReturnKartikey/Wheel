@@ -82,11 +82,119 @@ pub enum ProgressStyle {
     Pill,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum UpdateChannel {
+    #[default]
+    Stable,
+    Beta,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum WheelStyle {
+    #[default]
+    PrecisionDial,
+    RoundedPetals,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum WindowBackdrop {
+    #[default]
+    Mica,
+    Solid,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum HardwareAccel {
+    #[default]
+    Auto,
+    Cpu,
+    Nvenc,
+    Qsv,
+    Amf,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum NotchSurface {
     Black,
     Glass,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[serde(default)]
+pub struct DragKeyBinding {
+    pub ctrl: bool,
+    pub shift: bool,
+    pub alt: bool,
+    pub key: Option<String>,
+    pub vk: Option<u32>,
+}
+
+impl Default for DragKeyBinding {
+    fn default() -> Self {
+        Self {
+            ctrl: false,
+            shift: true,
+            alt: false,
+            key: None,
+            vk: None,
+        }
+    }
+}
+
+impl DragKeyBinding {
+    pub fn has_any_trigger(&self) -> bool {
+        self.ctrl || self.shift || self.alt || self.vk.is_some()
+    }
+
+    pub fn specificity(&self) -> u8 {
+        (self.ctrl as u8)
+            + (self.shift as u8)
+            + (self.alt as u8)
+            + if self.vk.is_some() { 2 } else { 0 }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[serde(default)]
+pub struct DragHotkeys {
+    pub convert: DragKeyBinding,
+    pub tools: DragKeyBinding,
+    pub actions: DragKeyBinding,
+}
+
+impl Default for DragHotkeys {
+    fn default() -> Self {
+        Self {
+            convert: DragKeyBinding {
+                ctrl: false,
+                shift: true,
+                alt: false,
+                key: None,
+                vk: None,
+            },
+            tools: DragKeyBinding {
+                ctrl: false,
+                shift: true,
+                alt: true,
+                key: None,
+                vk: None,
+            },
+            actions: DragKeyBinding {
+                ctrl: true,
+                shift: false,
+                alt: true,
+                key: None,
+                vk: None,
+            },
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -103,9 +211,21 @@ pub struct AppSettings {
     pub progress_style: ProgressStyle,
     pub ffmpeg_path: String,
     pub launch_at_login: bool,
+    pub start_minimized_to_tray: bool,
+    pub minimize_to_tray_on_close: bool,
+    pub auto_check_updates: bool,
+    pub update_channel: UpdateChannel,
     pub enable_drag_wheels: bool,
+    pub drag_hotkeys: DragHotkeys,
     pub jpeg_quality: f64,
     pub appearance_mode: AppearanceMode,
+    pub wheel_style: WheelStyle,
+    pub show_wheel_hints: bool,
+    pub reduce_motion: bool,
+    pub window_backdrop: WindowBackdrop,
+    pub preserve_metadata: bool,
+    pub pdf_compression_dpi: u32,
+    pub hw_accel: HardwareAccel,
 }
 
 impl Default for AppSettings {
@@ -121,9 +241,21 @@ impl Default for AppSettings {
             progress_style: ProgressStyle::Pill,
             ffmpeg_path: String::new(),
             launch_at_login: false,
+            start_minimized_to_tray: false,
+            minimize_to_tray_on_close: true,
+            auto_check_updates: true,
+            update_channel: UpdateChannel::Stable,
             enable_drag_wheels: true,
+            drag_hotkeys: DragHotkeys::default(),
             jpeg_quality: 0.90,
             appearance_mode: AppearanceMode::System,
+            wheel_style: WheelStyle::PrecisionDial,
+            show_wheel_hints: true,
+            reduce_motion: false,
+            window_backdrop: WindowBackdrop::Mica,
+            preserve_metadata: false,
+            pdf_compression_dpi: 150,
+            hw_accel: HardwareAccel::Auto,
         }
     }
 }
