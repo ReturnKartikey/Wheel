@@ -1,19 +1,74 @@
 use crate::engines::{audio_engine, ffmpeg, ConversionRequest};
 use crate::models::FileFormat;
+use crate::settings::HardwareAccel;
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
 
+fn pick_h264_encoder(hw_accel: HardwareAccel, ffmpeg_path: &str) -> &'static str {
+    if hw_accel == HardwareAccel::Cpu {
+        return "libx264";
+    }
+    let Some(exe) = ffmpeg::resolve_ffmpeg(ffmpeg_path) else {
+        return "libx264";
+    };
+    let encoders = ffmpeg::available_encoders(&exe);
+    match hw_accel {
+        HardwareAccel::Nvenc => {
+            if encoders.contains("h264_nvenc") { "h264_nvenc" } else { "libx264" }
+        }
+        HardwareAccel::Qsv => {
+            if encoders.contains("h264_qsv") { "h264_qsv" } else { "libx264" }
+        }
+        HardwareAccel::Amf => {
+            if encoders.contains("h264_amf") { "h264_amf" } else { "libx264" }
+        }
+        HardwareAccel::Auto => {
+            if encoders.contains("h264_nvenc") {
+                "h264_nvenc"
+            } else if encoders.contains("h264_qsv") {
+                "h264_qsv"
+            } else if encoders.contains("h264_amf") {
+                "h264_amf"
+            } else {
+                "libx264"
+            }
+        }
+        HardwareAccel::Cpu => "libx264",
+    }
+}
+
 pub fn codec_arguments(target: FileFormat, video_bitrate: Option<u32>, audio_bitrate: Option<u32>) -> Vec<String> {
+    codec_arguments_with_accel(target, video_bitrate, audio_bitrate, HardwareAccel::Cpu, "")
+}
+
+pub fn codec_arguments_with_accel(
+    target: FileFormat,
+    video_bitrate: Option<u32>,
+    audio_bitrate: Option<u32>,
+    hw_accel: HardwareAccel,
+    ffmpeg_path: &str,
+) -> Vec<String> {
+    let v_codec = pick_h264_encoder(hw_accel, ffmpeg_path);
+    let preset_args: &[&str] = if v_codec == "libx264" { &["-preset", "medium"] } else { &[] };
     let mut args: Vec<String> = match target {
-        FileFormat::Mp4 => vec![
-            "-c:v", "libx264", "-preset", "medium", "-pix_fmt", "yuv420p", "-c:a", "aac", "-movflags", "+faststart", "-f", "mp4",
-        ],
-        FileFormat::Mov => vec![
-            "-c:v", "libx264", "-preset", "medium", "-pix_fmt", "yuv420p", "-c:a", "aac", "-f", "mov",
-        ],
-        FileFormat::Mkv => vec![
-            "-c:v", "libx264", "-preset", "medium", "-pix_fmt", "yuv420p", "-c:a", "aac", "-f", "matroska",
-        ],
+        FileFormat::Mp4 => {
+            let mut v = vec!["-c:v", v_codec];
+            v.extend_from_slice(preset_args);
+            v.extend_from_slice(&["-pix_fmt", "yuv420p", "-c:a", "aac", "-movflags", "+faststart", "-f", "mp4"]);
+            v
+        }
+        FileFormat::Mov => {
+            let mut v = vec!["-c:v", v_codec];
+            v.extend_from_slice(preset_args);
+            v.extend_from_slice(&["-pix_fmt", "yuv420p", "-c:a", "aac", "-f", "mov"]);
+            v
+        }
+        FileFormat::Mkv => {
+            let mut v = vec!["-c:v", v_codec];
+            v.extend_from_slice(preset_args);
+            v.extend_from_slice(&["-pix_fmt", "yuv420p", "-c:a", "aac", "-f", "matroska"]);
+            v
+        }
         FileFormat::Webm => vec![
             "-c:v", "libvpx-vp9", "-b:v", "0", "-crf", "32", "-row-mt", "1", "-c:a", "libopus", "-f", "webm",
         ],
@@ -41,7 +96,11 @@ pub fn codec_arguments(target: FileFormat, video_bitrate: Option<u32>, audio_bit
             ]);
         }
     } else if matches!(target, FileFormat::Mp4 | FileFormat::Mov | FileFormat::Mkv) {
-        args.extend(["-crf".into(), "20".into()]);
+        if v_codec == "libx264" {
+            args.extend(["-crf".into(), "20".into()]);
+        } else {
+            args.extend(["-b:v".into(), "6000k".into()]);
+        }
     }
 
     if let Some(abr) = audio_bitrate {
@@ -60,6 +119,32 @@ pub fn ffmpeg_convert(
     video_filters: &[String],
     video_bitrate: Option<u32>,
     audio_bitrate: Option<u32>,
+    cancel: &AtomicBool,
+    on_progress: &dyn Fn(f64),
+) -> Result<(), String> {
+    ffmpeg_convert_with_accel(
+        ffmpeg_path,
+        source,
+        destination,
+        target,
+        video_filters,
+        video_bitrate,
+        audio_bitrate,
+        HardwareAccel::Cpu,
+        cancel,
+        on_progress,
+    )
+}
+
+pub fn ffmpeg_convert_with_accel(
+    ffmpeg_path: &str,
+    source: &Path,
+    destination: &Path,
+    target: FileFormat,
+    video_filters: &[String],
+    video_bitrate: Option<u32>,
+    audio_bitrate: Option<u32>,
+    hw_accel: HardwareAccel,
     cancel: &AtomicBool,
     on_progress: &dyn Fn(f64),
 ) -> Result<(), String> {
@@ -100,7 +185,7 @@ pub fn ffmpeg_convert(
         args.push("-vf".into());
         args.push(filters.join(","));
     }
-    args.extend(codec_arguments(target, video_bitrate, audio_bitrate));
+    args.extend(codec_arguments_with_accel(target, video_bitrate, audio_bitrate, hw_accel, ffmpeg_path));
     args.push(destination.to_string_lossy().to_string());
 
     ffmpeg::run_streaming(
@@ -126,7 +211,7 @@ pub fn convert(req: &ConversionRequest<'_>, stage_path: &Path) -> Result<(), Str
             req.on_progress,
         );
     }
-    ffmpeg_convert(
+    ffmpeg_convert_with_accel(
         &req.settings.ffmpeg_path,
         req.source,
         stage_path,
@@ -134,6 +219,7 @@ pub fn convert(req: &ConversionRequest<'_>, stage_path: &Path) -> Result<(), Str
         &[],
         None,
         None,
+        req.settings.hw_accel,
         req.cancel,
         req.on_progress,
     )
