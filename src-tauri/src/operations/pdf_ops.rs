@@ -384,12 +384,21 @@ pub fn split_pdf(
 }
 
 pub fn compress_pdf(source: &Path, strong: bool, destination: &Path) -> Result<(), String> {
+    compress_pdf_with_dpi(source, strong, 110.0, destination)
+}
+
+pub fn compress_pdf_with_dpi(
+    source: &Path,
+    strong: bool,
+    dpi: f32,
+    destination: &Path,
+) -> Result<(), String> {
     let mut doc = load_lopdf(source)?;
     if strong {
         let count = doc.get_pages().len();
         let mut rendered = Vec::with_capacity(count);
         for idx in 0..count {
-            let img = render_pdf_page(source, idx, 110.0)?;
+            let img = render_pdf_page(source, idx, f64::from(dpi.clamp(72.0, 300.0)))?;
             rendered.push(img);
         }
         image_engine::write_images_pdf(&rendered, None, 0.0, destination, &|_| {})?;

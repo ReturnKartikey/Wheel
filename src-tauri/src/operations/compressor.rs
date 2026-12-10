@@ -54,6 +54,30 @@ pub fn compress(
     cancel: &AtomicBool,
     on_progress: &dyn Fn(f64),
 ) -> Result<(), String> {
+    compress_with_options(
+        source,
+        preset,
+        resize_long_edge,
+        target_bytes,
+        150.0,
+        destination,
+        ffmpeg_path,
+        cancel,
+        on_progress,
+    )
+}
+
+pub fn compress_with_options(
+    source: &Path,
+    preset: CompressionPreset,
+    resize_long_edge: u32,
+    target_bytes: Option<u64>,
+    pdf_dpi: f32,
+    destination: &Path,
+    ffmpeg_path: &str,
+    cancel: &AtomicBool,
+    on_progress: &dyn Fn(f64),
+) -> Result<(), String> {
     let fmt = FileFormat::detect(source).ok_or_else(|| format!("Could not read {}.", source.display()))?;
     match fmt.category() {
         FormatCategory::Image => compress_image(
@@ -69,7 +93,7 @@ pub fn compress(
         FormatCategory::Video => video_ops::compress(source, preset, target_bytes, destination, ffmpeg_path, cancel, on_progress),
         FormatCategory::Audio => audio_ops::compress(source, preset, target_bytes, destination, ffmpeg_path, cancel, on_progress),
         FormatCategory::Document if fmt == FileFormat::Pdf => {
-            pdf_ops::compress_pdf(source, preset == CompressionPreset::Strong, destination)?;
+            pdf_ops::compress_pdf_with_dpi(source, preset == CompressionPreset::Strong, pdf_dpi, destination)?;
             on_progress(1.0);
             Ok(())
         }
