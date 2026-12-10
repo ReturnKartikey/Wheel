@@ -9,6 +9,8 @@ use image::codecs::png::PngEncoder;
 use image::codecs::tiff::TiffEncoder;
 use image::codecs::webp::WebPEncoder;
 use image::{DynamicImage, ImageDecoder, ImageEncoder, ImageReader, Rgb, Rgba, RgbaImage};
+use little_exif::exif_tag::ExifTag;
+use little_exif::metadata::Metadata as LittleExifMetadata;
 use lopdf::content::{Content, Operation};
 use lopdf::{dictionary, Document, Object, Stream};
 use std::fs::{self, File};
@@ -542,6 +544,17 @@ pub fn convert(req: &ConversionRequest<'_>, stage_path: &Path) -> Result<(), Str
                 req.settings.jpeg_quality,
                 &req.settings.ffmpeg_path,
             )?;
+            if req.settings.preserve_metadata
+                && matches!(
+                    req.target,
+                    FileFormat::Jpg | FileFormat::Png | FileFormat::Webp | FileFormat::Tiff
+                )
+            {
+                if let Ok(mut meta) = LittleExifMetadata::new_from_path(req.source) {
+                    meta.set_tag(ExifTag::Orientation(vec![1]));
+                    let _ = meta.write_to_file(stage_path);
+                }
+            }
         }
     }
     (req.on_progress)(1.0);
