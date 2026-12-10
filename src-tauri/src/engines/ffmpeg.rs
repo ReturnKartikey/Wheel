@@ -132,10 +132,15 @@ pub fn check_health(configured: &str) -> FFmpegHealth {
             encoders: vec![],
         };
     }
-    let version = first
+    let raw_version = first
         .strip_prefix("ffmpeg version ")
         .and_then(|rest| rest.split_whitespace().next())
-        .unwrap_or("")
+        .unwrap_or("");
+    let version = raw_version
+        .split('-')
+        .next()
+        .unwrap_or(raw_version)
+        .trim()
         .to_string();
     let encoders: Vec<String> = available_encoders(&exe).into_iter().collect();
     FFmpegHealth {
@@ -307,7 +312,7 @@ pub fn timecode(seconds: f64) -> String {
 /// Opt-in FFmpeg downloader triggered strictly by user button click in Settings.
 pub async fn download_ffmpeg(on_progress: impl Fn(f64, &str)) -> Result<PathBuf, String> {
     let url = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip";
-    on_progress(0.02, "Connecting to gyan.dev…");
+    on_progress(0.02, "Connecting to FFmpeg mirror…");
 
     let client = reqwest::Client::builder()
         .user_agent("Wheel-Windows")
