@@ -69,20 +69,20 @@ export function WindowTitlebar({
   };
 
   return (
-    <header className="h-[46px] shrink-0 flex items-center justify-between border-b border-[var(--ot-border-subtle)] bg-[var(--ot-sidebar)] select-none">
+    <header className="h-[56px] shrink-0 flex items-center justify-between border-b border-[var(--ot-border-subtle)] bg-[var(--ot-sidebar)] select-none">
       {/* Left: Brand Icon + Title + Optional Subtitle */}
       <div
         data-tauri-drag-region
-        className={`h-full pl-3.5 pr-3 flex items-center gap-2.5 cursor-default min-w-0 ${
+        className={`h-full pl-4 pr-3 flex items-center gap-3 cursor-default min-w-0 ${
           center ? "flex-1" : "flex-1"
         }`}
       >
         <span className="pointer-events-none flex items-center shrink-0">
-          <BrandLogo size={20} />
+          <BrandLogo size={24} />
         </span>
         <span
           data-tauri-drag-region
-          className="text-[13px] font-medium tracking-[-0.01em] text-[var(--ot-ink)] shrink-0"
+          className="text-[15px] font-medium tracking-[-0.01em] text-[var(--ot-ink)] shrink-0"
         >
           {title}
         </span>
@@ -96,7 +96,7 @@ export function WindowTitlebar({
             </span>
             <span
               data-tauri-drag-region
-              className="hidden sm:inline text-[11.5px] text-[var(--ot-ink-muted)] truncate"
+              className="hidden sm:inline text-[13px] text-[var(--ot-ink-muted)] truncate"
             >
               {subtitle}
             </span>
@@ -124,9 +124,9 @@ export function WindowTitlebar({
           type="button"
           aria-label="Minimize window"
           onClick={handleMinimize}
-          className="w-[42px] h-full flex items-center justify-center text-[var(--ot-ink-muted)] transition-colors duration-150 win-caption-btn"
+          className="w-[48px] h-full flex items-center justify-center text-[var(--ot-ink-muted)] transition-colors duration-150 win-caption-btn"
         >
-          <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+          <svg width="12" height="12" viewBox="0 0 10 10" aria-hidden="true">
             <path d="M1 5h8" stroke="currentColor" strokeWidth="1.15" strokeLinecap="round" />
           </svg>
         </button>
@@ -134,10 +134,10 @@ export function WindowTitlebar({
           type="button"
           aria-label={isMaximized ? "Restore window" : "Maximize window"}
           onClick={handleToggleMaximize}
-          className="w-[42px] h-full flex items-center justify-center text-[var(--ot-ink-muted)] transition-colors duration-150 win-caption-btn"
+          className="w-[48px] h-full flex items-center justify-center text-[var(--ot-ink-muted)] transition-colors duration-150 win-caption-btn"
         >
           {isMaximized ? (
-            <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+            <svg width="12" height="12" viewBox="0 0 10 10" aria-hidden="true">
               <rect
                 x="1.5"
                 y="3"
@@ -156,7 +156,7 @@ export function WindowTitlebar({
               />
             </svg>
           ) : (
-            <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+            <svg width="12" height="12" viewBox="0 0 10 10" aria-hidden="true">
               <rect
                 x="1.5"
                 y="1.5"
@@ -174,9 +174,9 @@ export function WindowTitlebar({
           type="button"
           aria-label="Close window"
           onClick={handleClose}
-          className="w-[44px] h-full flex items-center justify-center text-[var(--ot-ink-muted)] transition-colors duration-150 win-close-btn"
+          className="w-[50px] h-full flex items-center justify-center text-[var(--ot-ink-muted)] transition-colors duration-150 win-close-btn"
         >
-          <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+          <svg width="12" height="12" viewBox="0 0 10 10" aria-hidden="true">
             <path
               d="M1.5 1.5l7 7M8.5 1.5l-7 7"
               stroke="currentColor"
