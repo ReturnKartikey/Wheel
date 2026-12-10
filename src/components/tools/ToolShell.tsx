@@ -103,21 +103,21 @@ export function ToolShell({
 
       {/* Right Parameter Sidebar */}
       <form
-        className="w-full md:w-[356px] max-h-[48vh] md:max-h-none shrink-0 flex flex-col border-t md:border-t-0 md:border-l border-[var(--ot-card-border)] bg-[var(--ot-bg)]"
+        className="w-full md:w-[376px] max-h-[48vh] md:max-h-none shrink-0 flex flex-col border-t md:border-t-0 md:border-l border-[var(--ot-card-border)] bg-[var(--ot-bg)]"
         onSubmit={(e) => {
           e.preventDefault();
           if (!busy && canApply) onApply();
         }}
       >
-        <div className="px-4 py-3 border-b border-[var(--ot-card-border)] bg-[var(--ot-bg)]">
+        <div className="px-4 py-3.5 border-b border-[var(--ot-card-border)] bg-[var(--ot-bg)]">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <h1 className="text-[14px] font-semibold tracking-tight leading-snug truncate">
+              <h1 className="text-[15px] font-semibold tracking-tight leading-snug truncate">
                 {title}
               </h1>
               {subtitle && (
                 <p
-                  className="text-[11px] ot-mono text-[var(--ot-ink-muted)] truncate mt-0.5"
+                  className="text-[12px] ot-mono text-[var(--ot-ink-muted)] truncate mt-0.5"
                   title={subtitle}
                 >
                   {subtitle}
@@ -142,14 +142,14 @@ export function ToolShell({
             <button
               type="button"
               onClick={onCancel}
-              className="ot-btn ot-btn-secondary px-3 py-1.5 rounded-[6px] text-[12.5px] font-medium border border-[var(--ot-control-border)] bg-[var(--ot-control)] text-[var(--ot-ink)]"
+              className="ot-btn ot-btn-secondary px-4 py-2.5 rounded-[7px] text-[13.5px] font-medium border border-[var(--ot-control-border)] bg-[var(--ot-control)] text-[var(--ot-ink)]"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={busy || !canApply}
-              className="ot-btn ot-btn-accent flex-1 px-4 py-1.5 rounded-[6px] text-[12.5px] font-semibold text-[#181715] bg-[var(--ot-accent)] disabled:opacity-45 disabled:cursor-not-allowed"
+              className="ot-btn ot-btn-accent flex-1 px-5 py-2.5 rounded-[7px] text-[13.5px] font-semibold text-[#181715] bg-[var(--ot-accent)] disabled:opacity-45 disabled:cursor-not-allowed"
             >
               {busy ? "Working…" : applyLabel}
             </button>
@@ -195,14 +195,14 @@ export function FormShell({
         if (!busy && canApply) onApply();
       }}
     >
-      <div className="shrink-0 px-5 py-3.5 border-b border-[var(--ot-card-border)] bg-[var(--ot-bg)] flex items-center justify-between gap-3">
+      <div className="shrink-0 px-5 py-4 border-b border-[var(--ot-card-border)] bg-[var(--ot-bg)] flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-[15px] font-semibold tracking-tight leading-snug truncate">
+          <h1 className="text-[16px] font-semibold tracking-tight leading-snug truncate">
             {title}
           </h1>
           {subtitle && (
             <p
-              className="text-[11.5px] ot-mono text-[var(--ot-ink-muted)] truncate mt-0.5"
+              className="text-[12px] ot-mono text-[var(--ot-ink-muted)] truncate mt-0.5"
               title={subtitle}
             >
               {subtitle}
@@ -284,8 +284,8 @@ export function SwitchControl({
   const autoId = useId();
   const id = customId ?? autoId;
   return (
-    <div className="flex items-center justify-between gap-3 py-0.5">
-      <label htmlFor={id} className="text-[12.5px] font-medium text-[var(--ot-ink)] cursor-pointer select-none">
+    <div className="flex items-center justify-between gap-3 py-1">
+      <label htmlFor={id} className="text-[13px] font-medium text-[var(--ot-ink)] cursor-pointer select-none">
         {label}
       </label>
       <button
@@ -295,15 +295,15 @@ export function SwitchControl({
         aria-checked={checked}
         aria-label={label}
         onClick={() => onChange(!checked)}
-        className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors ot-btn ${
+        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors ot-btn ${
           checked
             ? "bg-[var(--ot-accent)] border-[var(--ot-accent)]"
             : "bg-[var(--ot-surface-high)] border-[var(--ot-card-border)]"
         }`}
       >
         <span
-          className={`inline-block h-3.5 w-3.5 rounded-full transition-transform duration-150 ${
-            checked ? "translate-x-[18px] bg-[#181715]" : "translate-x-[2px] bg-[var(--ot-ink-muted)]"
+          className={`inline-block h-[18px] w-[18px] rounded-full transition-transform duration-150 ${
+            checked ? "translate-x-[22px] bg-[#181715]" : "translate-x-[2px] bg-[var(--ot-ink-muted)]"
           }`}
           style={{ transitionTimingFunction: "cubic-bezier(0.2, 0, 0, 1)" }}
         />
@@ -326,8 +326,8 @@ export function CheckboxControl({
   const autoId = useId();
   const id = customId ?? autoId;
   return (
-    <div className="flex items-center justify-between gap-3 py-0.5">
-      <label htmlFor={id} className="text-[12.5px] font-medium text-[var(--ot-ink)] cursor-pointer select-none">
+    <div className="flex items-center justify-between gap-3 py-1">
+      <label htmlFor={id} className="text-[13px] font-medium text-[var(--ot-ink)] cursor-pointer select-none">
         {label}
       </label>
       <button
@@ -337,13 +337,13 @@ export function CheckboxControl({
         aria-checked={checked}
         aria-label={label}
         onClick={() => onChange(!checked)}
-        className={`w-4 h-4 rounded-[4px] border flex items-center justify-center shrink-0 ot-btn ${
+        className={`w-[18px] h-[18px] rounded-[4px] border flex items-center justify-center shrink-0 ot-btn ${
           checked
             ? "bg-[var(--ot-accent)] border-[var(--ot-accent)] text-[#181715]"
             : "bg-[var(--ot-control)] border-[var(--ot-control-border)] text-transparent"
         }`}
       >
-        <Check className="w-3 h-3" strokeWidth={3} />
+        <Check className="w-3.5 h-3.5" strokeWidth={3} />
       </button>
     </div>
   );
