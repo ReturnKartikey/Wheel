@@ -220,12 +220,17 @@ pub fn run_capture(configured: &str, args: &[String], purpose: &str) -> Result<(
         .args(["-hide_banner", "-y", "-nostdin"])
         .args(args)
         .output()
-        .map_err(|e| format!("Failed starting FFmpeg: {e}"))?;
+        .map_err(|e| {
+            crate::updater::log_error("ffmpeg", &format!("{purpose} spawn failed: {e}"));
+            format!("Failed starting FFmpeg: {e}")
+        })?;
     let stdout = String::from_utf8_lossy(&out.stdout).to_string();
     let stderr = String::from_utf8_lossy(&out.stderr).to_string();
     if !out.status.success() {
         let msg = if stderr.trim().is_empty() { &stdout } else { &stderr };
-        return Err(format!("ffmpeg failed: {}", summarize_output(msg)));
+        let summary = summarize_output(msg);
+        crate::updater::log_error("ffmpeg", &format!("{purpose} failed (exit={:?}): {summary}", out.status.code()));
+        return Err(format!("ffmpeg failed: {summary}"));
     }
     Ok((stdout, stderr))
 }
@@ -249,7 +254,10 @@ pub fn run_streaming(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("Failed starting FFmpeg: {e}"))?;
+        .map_err(|e| {
+            crate::updater::log_error("ffmpeg", &format!("{purpose} stream spawn failed: {e}"));
+            format!("Failed starting FFmpeg: {e}")
+        })?;
 
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
@@ -294,7 +302,9 @@ pub fn run_streaming(
         return Err("Cancelled.".into());
     }
     if !status.success() {
-        return Err(format!("ffmpeg failed: {}", summarize_output(&err_text)));
+        let summary = summarize_output(&err_text);
+        crate::updater::log_error("ffmpeg", &format!("{purpose} failed (exit={:?}): {summary}", status.code()));
+        return Err(format!("ffmpeg failed: {summary}"));
     }
     on_progress(1.0);
     Ok(())
@@ -312,6 +322,7 @@ pub fn timecode(seconds: f64) -> String {
 /// Opt-in FFmpeg downloader triggered strictly by user button click in Settings.
 pub async fn download_ffmpeg(on_progress: impl Fn(f64, &str)) -> Result<PathBuf, String> {
     let url = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip";
+    crate::updater::log_info("ffmpeg", "starting FFmpeg static binary download");
     on_progress(0.02, "Connecting to FFmpeg mirror…");
 
     let client = reqwest::Client::builder()
@@ -407,8 +418,18 @@ pub async fn download_ffmpeg(on_progress: impl Fn(f64, &str)) -> Result<PathBuf,
         .await
         .map_err(|e| format!("FFmpeg verification task failed: {e}"))?;
     if health.status != "ready" {
-        return Err(health.reason.unwrap_or_else(|| "FFmpeg failed verification.".into()));
+        let reason = health.reason.unwrap_or_else(|| "FFmpeg failed verification.".into());
+        crate::updater::log_error("ffmpeg", &format!("downloaded FFmpeg failed health check: {reason}"));
+        return Err(reason);
     }
+    crate::updater::log_info(
+        "ffmpeg",
+        &format!(
+            "installed FFmpeg {} ({} encoders)",
+            health.version.as_deref().unwrap_or("unknown"),
+            health.encoders.len()
+        ),
+    );
     on_progress(1.0, "FFmpeg ready.");
     Ok(ffmpeg_dest)
 }

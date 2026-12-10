@@ -622,6 +622,7 @@ pub fn is_excluded_exe(exe_path_lower: &str, excluded: &BTreeMap<String, String>
 pub fn start_drag_monitor(_app: AppHandle, settings: Arc<RwLock<AppSettings>>, wheel: WheelController) {
     #[cfg(windows)]
     std::thread::spawn(move || {
+        crate::updater::log_info("drag", "started Explorer/Desktop drag monitor thread");
         use std::time::{Duration, Instant};
         use windows::Win32::Foundation::{HWND, MAX_PATH, POINT};
         use windows::Win32::System::Threading::{

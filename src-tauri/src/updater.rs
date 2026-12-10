@@ -7,16 +7,48 @@ use std::sync::Mutex;
 
 static LOG_LOCK: Mutex<()> = Mutex::new(());
 
-pub fn log_file_path() -> PathBuf {
-    std::env::temp_dir()
-        .join("Wheel-Diagnostics")
-        .join("debug.log")
+pub fn diagnostics_dir() -> PathBuf {
+    std::env::temp_dir().join("Wheel-Diagnostics")
 }
 
-pub fn log(message: &str) {
-    let enabled = std::env::var("WHEEL_DEBUG").ok().as_deref() == Some("1")
-        || cfg!(debug_assertions);
-    if !enabled {
+pub fn log_file_path() -> PathBuf {
+    diagnostics_dir().join("debug.log")
+}
+
+pub fn report_file_path() -> PathBuf {
+    diagnostics_dir().join("system-report.txt")
+}
+
+fn format_utc_timestamp() -> String {
+    let dur = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    let total_secs = dur.as_secs() as i64;
+    let millis = dur.subsec_millis();
+    let days = total_secs.div_euclid(86_400);
+    let secs_of_day = total_secs.rem_euclid(86_400);
+    let hh = secs_of_day / 3600;
+    let mm = (secs_of_day % 3600) / 60;
+    let ss = secs_of_day % 60;
+
+    // Howard Hinnant civil-from-days algorithm
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let mut y = (yoe as i64) + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    if m <= 2 {
+        y += 1;
+    }
+    format!("{y:04}-{m:02}-{d:02} {hh:02}:{mm:02}:{ss:02}.{millis:03}Z")
+}
+
+pub fn log_with_level(level: &str, area: &str, message: &str) {
+    if std::env::var("WHEEL_DISABLE_LOGS").ok().as_deref() == Some("1") {
         return;
     }
     let _guard = LOG_LOCK.lock().ok();
@@ -25,14 +57,150 @@ pub fn log(message: &str) {
         let _ = fs::create_dir_all(dir);
     }
     if let Ok(meta) = fs::metadata(&file) {
-        if meta.len() > 1_000_000 {
-            let _ = fs::write(&file, b"");
+        if meta.len() > 2_000_000 {
+            let prev = diagnostics_dir().join("debug.prev.log");
+            let _ = fs::remove_file(&prev);
+            let _ = fs::rename(&file, &prev);
         }
     }
     if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(&file) {
-        let truncated: String = message.chars().take(4000).collect();
-        let _ = writeln!(f, "{}", truncated);
+        let ts = format_utc_timestamp();
+        let cleaned: String = message
+            .chars()
+            .take(4000)
+            .map(|c| if c == '\r' || c == '\n' { ' ' } else { c })
+            .collect();
+        let _ = writeln!(f, "[{ts}] [{level}] [{area}] {cleaned}");
     }
+}
+
+pub fn log(message: &str) {
+    log_with_level("INFO", "app", message);
+}
+
+pub fn log_info(area: &str, message: &str) {
+    log_with_level("INFO", area, message);
+}
+
+pub fn log_warn(area: &str, message: &str) {
+    log_with_level("WARN", area, message);
+}
+
+pub fn log_error(area: &str, message: &str) {
+    log_with_level("ERROR", area, message);
+}
+
+pub fn write_diagnostic_report(
+    app_version: &str,
+    settings: &crate::settings::AppSettings,
+    last_update: Option<&UpdateCheckResult>,
+) -> PathBuf {
+    let dir = diagnostics_dir();
+    let _ = fs::create_dir_all(&dir);
+    let ff = crate::engines::ffmpeg::check_health(&settings.ffmpeg_path);
+    let hw_encoders: Vec<&str> = ["h264_nvenc", "h264_qsv", "h264_amf", "hevc_nvenc"]
+        .into_iter()
+        .filter(|e| ff.encoders.iter().any(|x| x == e))
+        .collect();
+
+    let mut out = String::new();
+    out.push_str("=== Wheel Diagnostics Report ===\n");
+    out.push_str(&format!("Generated UTC : {}\n", format_utc_timestamp()));
+    out.push_str(&format!("App Version   : {}\n", app_version));
+    out.push_str(&format!(
+        "OS / Arch     : {} / {}\n",
+        std::env::consts::OS,
+        std::env::consts::ARCH
+    ));
+    if let Ok(exe) = std::env::current_exe() {
+        out.push_str(&format!("Executable    : {}\n", exe.display()));
+    }
+    out.push_str(&format!(
+        "Config File   : {}\n",
+        crate::settings::AppSettings::config_path().display()
+    ));
+
+    #[cfg(windows)]
+    {
+        use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN};
+        let sw = unsafe { GetSystemMetrics(SM_CXSCREEN) };
+        let sh = unsafe { GetSystemMetrics(SM_CYSCREEN) };
+        out.push_str(&format!("Primary Screen: {}x{}\n", sw, sh));
+    }
+
+    out.push_str("\n--- Settings Summary ---\n");
+    out.push_str(&format!("Output Location  : {:?}\n", settings.output_location));
+    out.push_str(&format!("Reveal Explorer  : {}\n", settings.reveal_in_explorer));
+    out.push_str(&format!(
+        "Delete Original  : {}\n",
+        settings.delete_original_after_conversion
+    ));
+    out.push_str(&format!("Launch at Login  : {}\n", settings.launch_at_login));
+    out.push_str(&format!("Start Minimized  : {}\n", settings.start_minimized_to_tray));
+    out.push_str(&format!("Close to Tray    : {}\n", settings.minimize_to_tray_on_close));
+    out.push_str(&format!("Auto Check Update: {} (Channel: {:?})\n", settings.auto_check_updates, settings.update_channel));
+    out.push_str(&format!("Drag Wheels      : {}\n", settings.enable_drag_wheels));
+    out.push_str(&format!("Excluded Apps    : {}\n", settings.excluded_applications.len()));
+    out.push_str(&format!(
+        "Appearance       : {:?}, Progress: {:?}, Surface: {:?}, Wheel: {:?}, Backdrop: {:?}, ReduceMotion: {}\n",
+        settings.appearance_mode,
+        settings.progress_style,
+        settings.notch_surface,
+        settings.wheel_style,
+        settings.window_backdrop,
+        settings.reduce_motion
+    ));
+    out.push_str(&format!(
+        "Formats / Encoding: JPEG {}%, Preset {:?}, Resize {}, EXIF {}, PDF {} DPI, HWAccel {:?}\n",
+        (settings.jpeg_quality * 100.0).round() as u32,
+        settings.compression_preset,
+        settings.compression_resize_long_edge,
+        settings.preserve_metadata,
+        settings.pdf_compression_dpi,
+        settings.hw_accel
+    ));
+
+    out.push_str("\n--- FFmpeg Engine ---\n");
+    out.push_str(&format!("Status        : {}\n", ff.status));
+    out.push_str(&format!("Version       : {}\n", ff.version.as_deref().unwrap_or("none")));
+    out.push_str(&format!("Path          : {}\n", ff.path.as_deref().unwrap_or("unresolved")));
+    out.push_str(&format!("Encoders      : {} total\n", ff.encoders.len()));
+    out.push_str(&format!(
+        "HW Encoders   : {}\n",
+        if hw_encoders.is_empty() { "none detected".to_string() } else { hw_encoders.join(", ") }
+    ));
+    if let Some(reason) = ff.reason.as_deref() {
+        out.push_str(&format!("Failure Reason: {reason}\n"));
+    }
+
+    out.push_str("\n--- Updater ---\n");
+    if let Some(u) = last_update {
+        out.push_str(&format!(
+            "Checked: {} | Latest: {} | UpdateAvailable: {} | Error: {}\n",
+            u.checked,
+            u.latest_version.as_deref().unwrap_or("none"),
+            u.update_available,
+            u.error.as_deref().unwrap_or("none")
+        ));
+    } else {
+        out.push_str("No update check cached in this session yet.\n");
+    }
+
+    out.push_str("\n--- Recent debug.log Tail (last 120 lines) ---\n");
+    if let Ok(log_txt) = fs::read_to_string(log_file_path()) {
+        let lines: Vec<&str> = log_txt.lines().collect();
+        let start = lines.len().saturating_sub(120);
+        for line in &lines[start..] {
+            out.push_str(line);
+            out.push('\n');
+        }
+    } else {
+        out.push_str("(debug.log not created yet)\n");
+    }
+
+    let report_path = report_file_path();
+    let _ = fs::write(&report_path, out);
+    report_path
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -162,7 +330,7 @@ pub async fn check_updates(
             .as_deref()
             .map(|s| s.trim().chars().take(600).collect::<String>())
             .filter(|s| !s.is_empty());
-        UpdateCheckResult {
+        let res = UpdateCheckResult {
             current_version: current_version.to_string(),
             latest_version: Some(release.tag_name),
             update_available: newer,
@@ -178,7 +346,19 @@ pub async fn check_updates(
             asset_size: asset.map(|a| a.size),
             release_notes: notes,
             checked_at_ms: now_millis(),
-        }
+        };
+        log_info(
+            "updater",
+            &format!(
+                "checked {:?} channel: current={} latest={} available={} asset={}",
+                channel,
+                res.current_version,
+                res.latest_version.as_deref().unwrap_or("none"),
+                res.update_available,
+                res.asset_name.as_deref().unwrap_or("none")
+            ),
+        );
+        res
     };
 
     match client
@@ -207,12 +387,18 @@ pub async fn check_updates(
             empty_err(None, true)
         }
         Ok(resp) if resp.status().as_u16() == 404 => {
+            log_warn("updater", "GitHub releases endpoint returned 404 (no published releases yet)");
             empty_err(Some("No published GitHub releases found yet.".into()), true)
         }
         Ok(resp) => {
-            empty_err(Some(format!("Release check returned HTTP {}.", resp.status().as_u16())), false)
+            let code = resp.status().as_u16();
+            log_warn("updater", &format!("GitHub releases returned HTTP {code}"));
+            empty_err(Some(format!("Release check returned HTTP {code}.")), false)
         }
-        Err(_) => empty_err(Some("Unable to reach GitHub update server.".into()), false),
+        Err(e) => {
+            log_warn("updater", &format!("update check network error: {e}"));
+            empty_err(Some("Unable to reach GitHub update server.".into()), false)
+        }
     }
 }
 
@@ -242,8 +428,10 @@ pub async fn download_and_launch_update(
     on_progress: impl Fn(f64, &str) + Send,
 ) -> Result<bool, String> {
     if !is_allowed_update_url(download_url) {
+        log_error("updater", &format!("blocked untrusted update URL: {download_url}"));
         return Err("Refusing update download from untrusted host.".into());
     }
+    log_info("updater", &format!("starting update download asset={asset_name}"));
     on_progress(0.03, "Connecting to GitHub release…");
 
     let client = reqwest::Client::builder()

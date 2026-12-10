@@ -89,7 +89,7 @@ pub fn open_settings_window(app: &AppHandle, tab: Option<&str>) {
     };
     if let Ok(win) = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App(url.into()))
         .title("Wheel Settings")
-        .inner_size(960.0, 680.0)
+        .inner_size(1040.0, 740.0)
         .min_inner_size(560.0, 460.0)
         .decorations(false)
         .shadow(true)
@@ -121,7 +121,7 @@ pub fn open_batch_window(app: &AppHandle, files: Vec<String>) {
     }
     if let Ok(win) = WebviewWindowBuilder::new(app, "batch", WebviewUrl::App("/?window=batch".into()))
         .title("Wheel")
-        .inner_size(960.0, 680.0)
+        .inner_size(1040.0, 740.0)
         .min_inner_size(520.0, 460.0)
         .decorations(false)
         .shadow(true)
@@ -154,18 +154,18 @@ pub fn open_tool_window(app: &AppHandle, tool: ToolID, files: Vec<String>) {
     }
 
     let (w, h) = match tool {
-        ToolID::Compress => (660.0, 580.0),
-        ToolID::ResizeImage => (640.0, 440.0),
-        ToolID::CreatePDF | ToolID::MergePDF => (720.0, 500.0),
-        ToolID::SplitPDF | ToolID::AudioChannels => (760.0, 520.0),
-        ToolID::RotateImage => (780.0, 520.0),
+        ToolID::Compress => (720.0, 620.0),
+        ToolID::ResizeImage => (700.0, 490.0),
+        ToolID::CreatePDF | ToolID::MergePDF => (780.0, 540.0),
+        ToolID::SplitPDF | ToolID::AudioChannels => (820.0, 560.0),
+        ToolID::RotateImage => (840.0, 560.0),
         ToolID::EditMetadata
         | ToolID::NormalizeAudio
         | ToolID::TrimAudio
         | ToolID::RedactAudio
-        | ToolID::AudioToVideo => (860.0, 600.0),
-        ToolID::OrganizePDF | ToolID::CreateCollage | ToolID::JoinVideos => (980.0, 660.0),
-        _ => (1080.0, 740.0),
+        | ToolID::AudioToVideo => (920.0, 640.0),
+        ToolID::OrganizePDF | ToolID::CreateCollage | ToolID::JoinVideos => (1040.0, 700.0),
+        _ => (1140.0, 780.0),
     };
 
     let subtitle = if files.len() == 1 {
@@ -366,8 +366,15 @@ async fn install_update(
     Ok(())
 }
 
-#[tauri::command]
-fn open_logs_folder() -> Result<(), String> {
+fn write_and_open_logs(app: Option<&AppHandle>) -> Result<(), String> {
+    if let Some(handle) = app {
+        if let Some(state) = handle.try_state::<AppState>() {
+            let settings = state.settings.read().unwrap().clone();
+            let last_upd = state.cached_update.lock().ok().and_then(|g| g.clone());
+            let ver = handle.package_info().version.to_string();
+            let _ = updater::write_diagnostic_report(&ver, &settings, last_upd.as_ref());
+        }
+    }
     let p = updater::log_file_path();
     if let Some(dir) = p.parent() {
         let _ = fs::create_dir_all(dir);
@@ -375,7 +382,14 @@ fn open_logs_folder() -> Result<(), String> {
     if !p.exists() {
         let _ = fs::write(&p, b"Wheel Windows diagnostics log\n");
     }
-    file_actions::reveal_in_explorer(&[p])
+    let report = updater::report_file_path();
+    let target = if report.exists() { report } else { p };
+    file_actions::reveal_in_explorer(&[target])
+}
+
+#[tauri::command]
+fn open_logs_folder(app: AppHandle) -> Result<(), String> {
+    write_and_open_logs(Some(&app))
 }
 
 #[tauri::command]
@@ -1782,7 +1796,33 @@ fn find_pdfjs_root(app: &AppHandle) -> Option<PathBuf> {
 }
 
 pub fn run() {
+    std::panic::set_hook(Box::new(|info| {
+        let loc = info
+            .location()
+            .map(|l| format!("{}:{}:{}", l.file(), l.line(), l.column()))
+            .unwrap_or_else(|| "unknown".into());
+        let msg = if let Some(s) = info.payload().downcast_ref::<&str>() {
+            (*s).to_string()
+        } else if let Some(s) = info.payload().downcast_ref::<String>() {
+            s.clone()
+        } else {
+            "non-string panic payload".into()
+        };
+        let th = std::thread::current().name().unwrap_or("unnamed").to_string();
+        updater::log_error("panic", &format!("thread='{th}' at={loc} msg={msg}"));
+    }));
+
     let settings_data = AppSettings::load();
+    updater::log_info(
+        "boot",
+        &format!(
+            "Wheel starting os={} arch={} bg={} args={}",
+            std::env::consts::OS,
+            std::env::consts::ARCH,
+            std::env::args().any(|a| a == "--background" || a == "--headless"),
+            std::env::args().count()
+        ),
+    );
     let settings = Arc::new(RwLock::new(settings_data));
 
     tauri::Builder::default()
@@ -1817,8 +1857,19 @@ pub fn run() {
             let wheel = WheelController::new(handle.clone(), settings.clone(), runner.clone());
 
             let pdfjs_root = find_pdfjs_root(&handle);
+            updater::log_info(
+                "boot",
+                &format!(
+                    "pdfjs_root={}",
+                    pdfjs_root
+                        .as_ref()
+                        .map(|p| p.display().to_string())
+                        .unwrap_or_else(|| "none".into())
+                ),
+            );
             let server = tauri::async_runtime::block_on(LocalServer::start(pdfjs_root))
                 .expect("local loopback server failed");
+            updater::log_info("boot", &format!("local server listening on port {}", server.port));
 
             let cached_update = Arc::new(Mutex::new(None));
             app.manage(AppState {
@@ -1915,7 +1966,7 @@ pub fn run() {
                         });
                     }
                     "logs" => {
-                        let _ = open_logs_folder();
+                        let _ = write_and_open_logs(Some(app));
                     }
                     "quit" => {
                         if let Some(st) = app.try_state::<AppState>() {
