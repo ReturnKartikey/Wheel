@@ -58,6 +58,7 @@ pub struct AppState {
     pub server: LocalServer,
     pub tool_sessions: Arc<Mutex<HashMap<String, ToolSessionPayload>>>,
     pub batch_initial_files: Arc<Mutex<Vec<String>>>,
+    pub cached_update: Arc<Mutex<Option<UpdateCheckResult>>>,
 }
 
 fn encode_png_data_url(img: &DynamicImage) -> Result<String, String> {
@@ -88,8 +89,13 @@ pub fn open_settings_window(app: &AppHandle, tab: Option<&str>) {
     };
     if let Ok(win) = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App(url.into()))
         .title("Wheel Settings")
-        .inner_size(840.0, 640.0)
-        .resizable(false)
+        .inner_size(960.0, 680.0)
+        .min_inner_size(560.0, 460.0)
+        .decorations(false)
+        .shadow(true)
+        .resizable(true)
+        .maximizable(true)
+        .minimizable(true)
         .center()
         .build()
     {
@@ -115,8 +121,13 @@ pub fn open_batch_window(app: &AppHandle, files: Vec<String>) {
     }
     if let Ok(win) = WebviewWindowBuilder::new(app, "batch", WebviewUrl::App("/?window=batch".into()))
         .title("Wheel")
-        .inner_size(940.0, 680.0)
-        .min_inner_size(760.0, 560.0)
+        .inner_size(960.0, 680.0)
+        .min_inner_size(520.0, 460.0)
+        .decorations(false)
+        .shadow(true)
+        .resizable(true)
+        .maximizable(true)
+        .minimizable(true)
         .center()
         .build()
     {
@@ -167,7 +178,12 @@ pub fn open_tool_window(app: &AppHandle, tool: ToolID, files: Vec<String>) {
     if let Ok(win) = WebviewWindowBuilder::new(app, &label, WebviewUrl::App(url.into()))
         .title(format!("{} — {}", tool.title(), subtitle))
         .inner_size(w, h)
-        .min_inner_size(600.0, 420.0)
+        .min_inner_size(520.0, 400.0)
+        .decorations(false)
+        .shadow(true)
+        .resizable(true)
+        .maximizable(true)
+        .minimizable(true)
         .center()
         .build()
     {
@@ -244,6 +260,7 @@ fn save_settings(
     if prev_autostart != new_settings.launch_at_login {
         let autolaunch = app.autolaunch();
         if new_settings.launch_at_login {
+            let _ = autolaunch.disable();
             let _ = autolaunch.enable();
         } else {
             let _ = autolaunch.disable();
@@ -293,9 +310,60 @@ async fn install_ffmpeg(app: AppHandle, state: State<'_, AppState>) -> Result<St
 }
 
 #[tauri::command]
-async fn check_for_updates(app: AppHandle) -> UpdateCheckResult {
+async fn check_for_updates(app: AppHandle, state: State<'_, AppState>) -> Result<UpdateCheckResult, String> {
     let ver = app.package_info().version.to_string();
-    updater::check_updates(&ver).await
+    let channel = state.settings.read().unwrap().update_channel;
+    let res = updater::check_updates(&ver, channel).await;
+    if let Ok(mut guard) = state.cached_update.lock() {
+        *guard = Some(res.clone());
+    }
+    if res.update_available {
+        let _ = app.emit("update:available", &res);
+    }
+    Ok(res)
+}
+
+#[tauri::command]
+fn get_cached_update(state: State<'_, AppState>) -> Option<UpdateCheckResult> {
+    state.cached_update.lock().ok().and_then(|g| g.clone())
+}
+
+#[tauri::command]
+async fn install_update(
+    app: AppHandle,
+    download_url: String,
+    asset_name: String,
+) -> Result<(), String> {
+    #[derive(Serialize, Clone)]
+    struct UpdProg {
+        progress: f64,
+        message: String,
+    }
+    let current_exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("wheel.exe"));
+    let launched_installer = updater::download_and_launch_update(
+        &download_url,
+        &asset_name,
+        current_exe,
+        |progress, msg| {
+            let _ = app.emit(
+                "update:download-progress",
+                UpdProg {
+                    progress,
+                    message: msg.to_string(),
+                },
+            );
+        },
+    )
+    .await?;
+
+    if launched_installer {
+        let app_exit = app.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+            app_exit.exit(0);
+        });
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -913,6 +981,7 @@ async fn cmd_run_compress(
 ) {
     let state = app.state::<AppState>();
     let cfg = state.settings.read().unwrap().clone();
+    let pdf_dpi = cfg.pdf_compression_dpi as f32;
     for raw in files {
         let src = PathBuf::from(&raw);
         let fmt = compressor::output_format(&src, &cfg.ffmpeg_path);
@@ -925,11 +994,12 @@ async fn cmd_run_compress(
             "compress",
             Box::new(move |cancel, prog| {
                 let staged = crate::paths::StagedOutput::new(&dest)?;
-                compressor::compress(
+                compressor::compress_with_options(
                     &src,
                     preset,
                     resize_long_edge,
                     target_bytes,
+                    pdf_dpi,
                     &staged.stage_path,
                     &ff,
                     cancel,
@@ -1723,6 +1793,7 @@ pub fn run() {
             Some(vec!["--background"]),
         ))
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            let is_bg = argv.iter().any(|arg| arg == "--background" || arg == "--headless");
             let files: Vec<String> = argv
                 .into_iter()
                 .skip(1)
@@ -1735,7 +1806,7 @@ pub fn run() {
                         st.wheel.present_picker(files, false, false);
                     }
                 });
-            } else {
+            } else if !is_bg {
                 let app_c = app.clone();
                 tauri::async_runtime::spawn_blocking(move || open_batch_window(&app_c, vec![]));
             }
@@ -1749,6 +1820,7 @@ pub fn run() {
             let server = tauri::async_runtime::block_on(LocalServer::start(pdfjs_root))
                 .expect("local loopback server failed");
 
+            let cached_update = Arc::new(Mutex::new(None));
             app.manage(AppState {
                 settings: settings.clone(),
                 runner,
@@ -1756,7 +1828,25 @@ pub fn run() {
                 server,
                 tool_sessions: Arc::new(Mutex::new(HashMap::new())),
                 batch_initial_files: Arc::new(Mutex::new(Vec::new())),
+                cached_update: cached_update.clone(),
             });
+
+            if settings.read().unwrap().auto_check_updates {
+                let upd_handle = handle.clone();
+                let upd_cache = cached_update.clone();
+                let upd_channel = settings.read().unwrap().update_channel;
+                tauri::async_runtime::spawn(async move {
+                    tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+                    let ver = upd_handle.package_info().version.to_string();
+                    let res = updater::check_updates(&ver, upd_channel).await;
+                    if let Ok(mut g) = upd_cache.lock() {
+                        *g = Some(res.clone());
+                    }
+                    if res.update_available {
+                        let _ = upd_handle.emit("update:available", &res);
+                    }
+                });
+            }
 
             ensure_overlay_windows(&handle);
             drag_monitor::start_drag_monitor(handle.clone(), settings.clone(), wheel.clone());
@@ -1810,7 +1900,8 @@ pub fn run() {
                         let app_c = app.clone();
                         tauri::async_runtime::spawn(async move {
                             let ver = app_c.package_info().version.to_string();
-                            let info = updater::check_updates(&ver).await;
+                            let channel = app_c.state::<AppState>().settings.read().unwrap().update_channel;
+                            let info = updater::check_updates(&ver, channel).await;
                             if info.latest_version.is_some() && !info.release_url.is_empty() {
                                 use tauri_plugin_opener::OpenerExt;
                                 let _ = app_c.opener().open_url(&info.release_url, None::<&str>);
@@ -1849,7 +1940,9 @@ pub fn run() {
 
             // Check startup flags / first launch onboarding
             let args: Vec<String> = std::env::args().collect();
-            let background = args.iter().any(|a| a == "--background" || a == "--headless");
+            let cli_background = args.iter().any(|a| a == "--background" || a == "--headless");
+            let pref_background = settings.read().unwrap().start_minimized_to_tray;
+            let background = cli_background || pref_background;
             let open_files: Vec<String> = args
                 .iter()
                 .skip(1)
@@ -1859,7 +1952,13 @@ pub fn run() {
 
             if !open_files.is_empty() {
                 wheel.present_picker(open_files, false, false);
-            } else if !background {
+            } else if background {
+                let marker = AppSettings::first_launch_marker();
+                if !marker.exists() {
+                    let _ = fs::create_dir_all(AppSettings::config_dir());
+                    let _ = fs::write(&marker, b"1");
+                }
+            } else {
                 let marker = AppSettings::first_launch_marker();
                 if !marker.exists() {
                     let _ = fs::create_dir_all(AppSettings::config_dir());
@@ -1877,8 +1976,32 @@ pub fn run() {
             match event {
                 WindowEvent::CloseRequested { api, .. } => {
                     if label == "settings" || label == "batch" {
-                        api.prevent_close();
-                        let _ = window.hide();
+                        let min_to_tray = window
+                            .app_handle()
+                            .try_state::<AppState>()
+                            .map(|st| st.settings.read().unwrap().minimize_to_tray_on_close)
+                            .unwrap_or(true);
+                        if min_to_tray {
+                            api.prevent_close();
+                            let _ = window.hide();
+                        } else {
+                            let other_label = if label == "batch" { "settings" } else { "batch" };
+                            let other_visible = window
+                                .app_handle()
+                                .get_webview_window(other_label)
+                                .and_then(|w| w.is_visible().ok())
+                                .unwrap_or(false);
+                            if other_visible {
+                                api.prevent_close();
+                                let _ = window.hide();
+                            } else {
+                                if let Some(st) = window.app_handle().try_state::<AppState>() {
+                                    st.runner.cancel_all();
+                                }
+                                api.prevent_close();
+                                window.app_handle().exit(0);
+                            }
+                        }
                     } else if label == "wheel" {
                         api.prevent_close();
                         if let Some(st) = window.app_handle().try_state::<AppState>() {
@@ -1953,6 +2076,8 @@ pub fn run() {
             check_ffmpeg_health,
             install_ffmpeg,
             check_for_updates,
+            get_cached_update,
+            install_update,
             open_logs_folder,
             list_running_apps,
             cmd_open_settings,
