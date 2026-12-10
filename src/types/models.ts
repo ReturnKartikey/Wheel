@@ -5,6 +5,40 @@ export type OutputLocation = "besideOriginal" | "downloads" | "desktop" | "custo
 export type AppearanceMode = "system" | "light" | "dark";
 export type ProgressStyle = "card" | "pill";
 export type NotchSurface = "black" | "glass";
+export type UpdateChannel = "stable" | "beta";
+export type WheelStyle = "precisionDial" | "roundedPetals";
+export type WindowBackdrop = "mica" | "solid";
+export type HardwareAccel = "auto" | "cpu" | "nvenc" | "qsv" | "amf";
+
+export interface DragKeyBinding {
+  ctrl: boolean;
+  shift: boolean;
+  alt: boolean;
+  key: string | null;
+  vk: number | null;
+}
+
+export interface DragHotkeys {
+  convert: DragKeyBinding;
+  tools: DragKeyBinding;
+  actions: DragKeyBinding;
+}
+
+export const DEFAULT_DRAG_HOTKEYS: DragHotkeys = {
+  convert: { ctrl: false, shift: true, alt: false, key: null, vk: null },
+  tools: { ctrl: false, shift: true, alt: true, key: null, vk: null },
+  actions: { ctrl: true, shift: false, alt: true, key: null, vk: null },
+};
+
+export function formatDragBinding(binding?: DragKeyBinding | null): string {
+  if (!binding) return "Unbound";
+  const parts: string[] = [];
+  if (binding.ctrl) parts.push("Ctrl");
+  if (binding.alt) parts.push("Alt");
+  if (binding.shift) parts.push("Shift");
+  if (binding.key) parts.push(binding.key);
+  return parts.length > 0 ? parts.join(" + ") : "Unbound";
+}
 
 export interface AppSettings {
   excludedApplications: Record<string, string>;
@@ -17,9 +51,21 @@ export interface AppSettings {
   progressStyle: ProgressStyle;
   ffmpegPath: string;
   launchAtLogin: boolean;
+  startMinimizedToTray: boolean;
+  minimizeToTrayOnClose: boolean;
+  autoCheckUpdates: boolean;
+  updateChannel?: UpdateChannel;
   enableDragWheels: boolean;
+  dragHotkeys: DragHotkeys;
   jpegQuality: number;
   appearanceMode: AppearanceMode;
+  wheelStyle?: WheelStyle;
+  showWheelHints?: boolean;
+  reduceMotion?: boolean;
+  windowBackdrop?: WindowBackdrop;
+  preserveMetadata?: boolean;
+  pdfCompressionDpi?: number;
+  hwAccel?: HardwareAccel;
 }
 
 export interface FFmpegHealth {
@@ -191,4 +237,9 @@ export interface UpdateCheckResult {
   checked: boolean;
   error?: string | null;
   releaseUrl: string;
+  downloadUrl?: string | null;
+  assetName?: string | null;
+  assetSize?: number | null;
+  releaseNotes?: string | null;
+  checkedAtMs?: number | null;
 }
