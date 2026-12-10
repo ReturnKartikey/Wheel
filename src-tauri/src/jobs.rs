@@ -7,7 +7,21 @@ use crate::paths::{file_name, output_url, validate_source_file, MAX_BATCH_FILES,
 use crate::settings::{AppSettings, ProgressStyle};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+
+fn paths_refer_to_same_path(a: &Path, b: &Path) -> bool {
+    let norm = |p: &Path| {
+        let s = p.to_string_lossy();
+        s.strip_prefix(r"\\?\")
+            .unwrap_or(&s)
+            .to_ascii_lowercase()
+    };
+    if let (Ok(ca), Ok(cb)) = (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+        norm(&ca) == norm(&cb)
+    } else {
+        norm(a) == norm(b)
+    }
+}
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use tauri::{AppHandle, Emitter, Manager};
@@ -102,7 +116,10 @@ impl JobRunner {
                         let cancelled = e == "Cancelled.";
                         r.finish_job(&jid, Err(e), cancelled);
                     }
-                    Err(e) => r.finish_job(&jid, Err(format!("Worker panicked: {e}")), false),
+                    Err(e) => {
+                        crate::updater::log_error("jobs", &format!("job {jid} panicked: {e}"));
+                        r.finish_job(&jid, Err(format!("Worker panicked: {e}")), false)
+                    }
                 }
                 drop(permit);
             }
@@ -254,6 +271,23 @@ impl JobRunner {
                         cancel,
                         on_progress,
                     })?;
+
+                    if cfg_clone.delete_original_after_conversion
+                        && !paths_refer_to_same_path(&out, &valid_src)
+                        && out.metadata().map(|m| m.is_file() && m.len() > 0).unwrap_or(false)
+                    {
+                        match file_actions::move_to_recycle_bin(&valid_src) {
+                            Ok(()) => crate::updater::log_info(
+                                "recycle",
+                                &format!("moved original {} to Recycle Bin", file_name(&valid_src)),
+                            ),
+                            Err(err) => crate::updater::log_warn(
+                                "recycle",
+                                &format!("failed moving {} to Recycle Bin: {err}", file_name(&valid_src)),
+                            ),
+                        }
+                    }
+
                     Ok(vec![out])
                 }),
             );
@@ -334,6 +368,7 @@ impl JobRunner {
             let mut s = self.state.lock().unwrap();
             if let Some(j) = s.jobs.iter_mut().find(|j| j.id == id) {
                 j.status = JobStatus::Running;
+                crate::updater::log_info("jobs", &format!("start id={id} title='{}' file='{}'", j.title, j.detail));
             }
             if s.companion.phase != CompanionPhase::Processing {
                 s.companion = CompanionStatePayload {
@@ -379,15 +414,24 @@ impl JobRunner {
             if let Some(j) = s.jobs.iter_mut().find(|j| j.id == id) {
                 match res {
                     Ok(outs) => {
+                        crate::updater::log_info(
+                            "jobs",
+                            &format!("done id={id} title='{}' outputs={}", j.title, outs.len()),
+                        );
                         j.outputs = outs.iter().map(|p| p.to_string_lossy().to_string()).collect();
                         j.progress = 1.0;
                         j.status = JobStatus::Done;
                         reveal_paths = outs;
                     }
                     Err(_) if cancelled => {
+                        crate::updater::log_info("jobs", &format!("cancelled id={id} title='{}'", j.title));
                         j.status = JobStatus::Cancelled;
                     }
                     Err(msg) => {
+                        crate::updater::log_error(
+                            "jobs",
+                            &format!("failed id={id} title='{}' file='{}': {msg}", j.title, j.detail),
+                        );
                         j.status = JobStatus::Failed { message: msg };
                     }
                 }

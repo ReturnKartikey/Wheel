@@ -206,3 +206,48 @@ pub fn run_file_action(action: FileActionId, paths: &[PathBuf]) -> Result<String
         }
     }
 }
+
+/// Moves a single file to the Windows Recycle Bin (`FO_DELETE` + `FOF_ALLOWUNDO`).
+#[cfg(windows)]
+pub fn move_to_recycle_bin(path: &Path) -> Result<(), String> {
+    use windows::core::PCWSTR;
+    use windows::Win32::UI::Shell::{
+        SHFileOperationW, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, FO_DELETE,
+        SHFILEOPSTRUCTW,
+    };
+
+    if !path.exists() {
+        return Err(format!("Source file does not exist: {}", path.display()));
+    }
+
+    let raw = path.to_string_lossy();
+    let clean = raw.strip_prefix(r"\\?\").unwrap_or(&raw);
+    let mut wide: Vec<u16> = clean.encode_utf16().collect();
+    wide.push(0);
+    wide.push(0);
+
+    let mut op = SHFILEOPSTRUCTW {
+        hwnd: Default::default(),
+        wFunc: FO_DELETE,
+        pFrom: PCWSTR(wide.as_ptr()),
+        pTo: PCWSTR::null(),
+        fFlags: (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT).0 as u16,
+        fAnyOperationsAborted: Default::default(),
+        hNameMappings: std::ptr::null_mut(),
+        lpszProgressTitle: PCWSTR::null(),
+    };
+
+    let res = unsafe { SHFileOperationW(&mut op) };
+    if res == 0 && !op.fAnyOperationsAborted.as_bool() {
+        Ok(())
+    } else if op.fAnyOperationsAborted.as_bool() {
+        Err("Move to Recycle Bin was aborted.".into())
+    } else {
+        Err(format!("SHFileOperationW failed with code 0x{res:X}"))
+    }
+}
+
+#[cfg(not(windows))]
+pub fn move_to_recycle_bin(_path: &Path) -> Result<(), String> {
+    Err("Moving files to the Recycle Bin requires Windows.".into())
+}

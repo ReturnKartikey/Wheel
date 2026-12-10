@@ -47,6 +47,7 @@ export interface AppSettings {
   outputLocation: OutputLocation;
   customOutputDir: string;
   revealInExplorer: boolean;
+  deleteOriginalAfterConversion: boolean;
   notchSurface: NotchSurface;
   progressStyle: ProgressStyle;
   ffmpegPath: string;

@@ -207,6 +207,7 @@ pub struct AppSettings {
     pub output_location: OutputLocation,
     pub custom_output_dir: String,
     pub reveal_in_explorer: bool,
+    pub delete_original_after_conversion: bool,
     pub notch_surface: NotchSurface,
     pub progress_style: ProgressStyle,
     pub ffmpeg_path: String,
@@ -237,6 +238,7 @@ impl Default for AppSettings {
             output_location: OutputLocation::BesideOriginal,
             custom_output_dir: String::new(),
             reveal_in_explorer: true,
+            delete_original_after_conversion: false,
             notch_surface: NotchSurface::Black,
             progress_style: ProgressStyle::Pill,
             ffmpeg_path: String::new(),
@@ -314,4 +316,24 @@ pub fn user_desktop_dir() -> PathBuf {
         }
     }
     std::env::temp_dir()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::AppSettings;
+
+    #[test]
+    fn delete_original_defaults_to_false_and_roundtrips() {
+        let defaults = AppSettings::default();
+        assert!(!defaults.delete_original_after_conversion);
+
+        let legacy: AppSettings = serde_json::from_str("{}").expect("legacy empty json parses");
+        assert!(!legacy.delete_original_after_conversion);
+
+        let mut enabled = AppSettings::default();
+        enabled.delete_original_after_conversion = true;
+        let json = serde_json::to_string(&enabled).expect("serialize settings");
+        let parsed: AppSettings = serde_json::from_str(&json).expect("deserialize settings");
+        assert!(parsed.delete_original_after_conversion);
+    }
 }
