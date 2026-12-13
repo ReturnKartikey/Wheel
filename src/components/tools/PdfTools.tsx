@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
@@ -10,7 +11,7 @@ import {
   RotateCw,
   Trash2,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { fileBaseName } from "../../types/formats";
 import type { ToolSessionPayload } from "../../types/models";
 import {
@@ -104,6 +105,18 @@ export function MergePdfTool({ session }: { session: ToolSessionPayload }) {
     }
   }, [files, counts]);
 
+  useEffect(() => {
+    const win = getCurrentWindow();
+    const unlisten = win.listen<string[]>("tool:drop-files", (e) => {
+      const pdfs = e.payload.filter((p) => p.toLowerCase().endsWith(".pdf"));
+      if (pdfs.length === 0) return;
+      setFiles((prev) => Array.from(new Set([...prev, ...pdfs])));
+    });
+    return () => {
+      unlisten.then((fn) => fn()).catch(() => {});
+    };
+  }, []);
+
   const totalPages = files.reduce((acc, p) => acc + (counts[p] || 0), 0);
 
   const apply = async () => {
@@ -149,33 +162,126 @@ export function OrganizePdfTool({ session }: { session: ToolSessionPayload }) {
   const primaryFile = session.files[0];
   const [pages, setPages] = useState<PageItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [addingFiles, setAddingFiles] = useState(false);
+  const [droppingOver, setDroppingOver] = useState(false);
+  const [dragFromIdx, setDragFromIdx] = useState<number | null>(null);
+  const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
+  const dragFromRef = useRef<number | null>(null);
+  const dragOverRef = useRef<number | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const appendPdf = async (paths: string[]) => {
-    const newItems: PageItem[] = [];
-    for (const path of paths) {
-      const info = await invoke<PdfInfoResp>("cmd_get_pdf_info", {
-        path,
-        maxThumbPx: 260,
-      }).catch(() => null);
-      if (!info) continue;
-      for (let i = 0; i < info.pageCount; i++) {
-        newItems.push({
-          id: `${path}-${i}-${Math.random().toString(36).slice(2, 8)}`,
-          sourcePath: path,
-          sourceIndex: i,
-          rotation: info.rotations[i] || 0,
-          thumb: info.thumbnails[i] || "",
-        });
+  const loadPdfPages = useCallback(async (paths: string[]): Promise<PageItem[]> => {
+    const uniquePaths = paths.filter((p) => p.toLowerCase().endsWith(".pdf"));
+    const results = await Promise.all(
+      uniquePaths.map(async (path) => {
+        const info = await invoke<PdfInfoResp>("cmd_get_pdf_info", {
+          path,
+          maxThumbPx: 220,
+        }).catch(() => null);
+        if (!info) return [] as PageItem[];
+        const items: PageItem[] = [];
+        for (let i = 0; i < info.pageCount; i++) {
+          items.push({
+            id: `${path}-${i}-${Math.random().toString(36).slice(2, 8)}`,
+            sourcePath: path,
+            sourceIndex: i,
+            rotation: info.rotations[i] || 0,
+            thumb: info.thumbnails[i] || "",
+          });
+        }
+        return items;
+      })
+    );
+    return results.flat();
+  }, []);
+
+  const appendPdf = useCallback(
+    async (paths: string[]) => {
+      const pdfs = paths.filter((p) => p.toLowerCase().endsWith(".pdf"));
+      if (pdfs.length === 0) return;
+      setAddingFiles(true);
+      try {
+        const newItems = await loadPdfPages(pdfs);
+        if (newItems.length > 0) {
+          setPages((prev) => [...prev, ...newItems]);
+        }
+      } finally {
+        setAddingFiles(false);
       }
-    }
-    setPages((prev) => [...prev, ...newItems]);
-  };
+    },
+    [loadPdfPages]
+  );
 
   useEffect(() => {
+    let cancelled = false;
     setLoading(true);
-    void appendPdf(session.files).finally(() => setLoading(false));
-  }, [session.files]);
+    void loadPdfPages(session.files)
+      .then((initialItems) => {
+        if (!cancelled) {
+          setPages(initialItems);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [session.sessionId, session.files, loadPdfPages]);
+
+  useEffect(() => {
+    const win = getCurrentWindow();
+    const u1 = win.listen<boolean>("tool:drag-hover", (e) => {
+      setDroppingOver(e.payload);
+    });
+    const u2 = win.listen<string[]>("tool:drop-files", (e) => {
+      setDroppingOver(false);
+      void appendPdf(e.payload);
+    });
+    return () => {
+      u1.then((fn) => fn()).catch(() => {});
+      u2.then((fn) => fn()).catch(() => {});
+    };
+  }, [appendPdf]);
+
+  useEffect(() => {
+    const onPointerMove = (e: PointerEvent) => {
+      if (dragFromRef.current === null) return;
+      const el = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-page-idx]");
+      if (el) {
+        const idx = Number(el.dataset.pageIdx);
+        if (!Number.isNaN(idx) && idx !== dragOverRef.current) {
+          dragOverRef.current = idx;
+          setDragOverIdx(idx);
+        }
+      }
+    };
+    const onPointerUp = () => {
+      const from = dragFromRef.current;
+      const to = dragOverRef.current;
+      if (from !== null && to !== null && from !== to) {
+        setPages((prev) => {
+          if (from < 0 || from >= prev.length || to < 0 || to >= prev.length) return prev;
+          const next = [...prev];
+          const [moved] = next.splice(from, 1);
+          next.splice(to, 0, moved);
+          return next;
+        });
+      }
+      dragFromRef.current = null;
+      dragOverRef.current = null;
+      setDragFromIdx(null);
+      setDragOverIdx(null);
+    };
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerUp);
+    return () => {
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerUp);
+    };
+  }, []);
 
   const move = (idx: number, delta: number) => {
     const target = idx + delta;
@@ -198,7 +304,7 @@ export function OrganizePdfTool({ session }: { session: ToolSessionPayload }) {
     setPages((prev) => {
       const copy = {
         ...prev[idx],
-        id: `${prev[idx].sourcePath}-${prev[idx].sourceIndex}-dup-${Date.now()}`,
+        id: `${prev[idx].sourcePath}-${prev[idx].sourceIndex}-dup-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       };
       const next = [...prev];
       next.splice(idx + 1, 0, copy);
@@ -223,12 +329,13 @@ export function OrganizePdfTool({ session }: { session: ToolSessionPayload }) {
   return (
     <FormShell
       title="Organize PDF pages"
-      subtitle={`${fileBaseName(primaryFile)} · ${pages.length} page${pages.length === 1 ? "" : "s"}`}
+      subtitle={`${fileBaseName(primaryFile)} · ${pages.length} page${pages.length === 1 ? "" : "s"} · Drag pages to reorder or drop PDFs`}
       applyLabel={`Save ${pages.length}-page PDF`}
       onApply={apply}
       onCancel={() => closeToolSession(session.sessionId)}
       busy={busy}
       canApply={pages.length > 0}
+      footerLeft={addingFiles ? "Adding PDF pages…" : undefined}
       headerRight={
         <button
           type="button"
@@ -241,9 +348,9 @@ export function OrganizePdfTool({ session }: { session: ToolSessionPayload }) {
             const arr = Array.isArray(picked) ? picked : [picked];
             await appendPdf(arr.filter((x): x is string => typeof x === "string"));
           }}
-          className="ot-btn ot-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--ot-control-border)] text-[12px] font-medium"
+          className="ot-btn ot-btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[var(--ot-control-border)] text-[12.5px] font-medium"
         >
-          <Plus className="w-3.5 h-3.5" /> Add PDF pages
+          <Plus className="w-4 h-4" /> Add PDF pages
         </button>
       }
     >
@@ -252,29 +359,52 @@ export function OrganizePdfTool({ session }: { session: ToolSessionPayload }) {
           Rendering page thumbnails…
         </div>
       ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3.5">
-          {pages.map((p, idx) => (
-            <div
-              key={p.id}
-              className="ot-card p-2.5 flex flex-col gap-2 group relative"
-            >
-              <div className="aspect-[3/4] rounded-md bg-zinc-200 dark:bg-zinc-900 overflow-hidden flex items-center justify-center">
-                {p.thumb ? (
-                  <img
-                    src={p.thumb}
-                    alt={`Page ${idx + 1}`}
-                    style={{
-                      transform: `rotate(${p.rotation}deg)`,
-                      transition: "transform 180ms cubic-bezier(0.16, 1, 0.3, 1)",
-                    }}
-                    className="max-w-full max-h-full object-contain shadow-xs"
-                  />
-                ) : (
-                  <span className="text-[12px] text-[var(--ot-ink-subtle)] ot-tabular">
-                    Page {p.sourceIndex + 1}
-                  </span>
-                )}
-              </div>
+        <div
+          className={`grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3.5 rounded-xl p-1 transition-all ${
+            droppingOver ? "ring-2 ring-[var(--ot-accent)] bg-[var(--ot-accent-soft)]/30" : ""
+          }`}
+        >
+          {pages.map((p, idx) => {
+            const isDragging = dragFromIdx === idx;
+            const isDropTarget = dragOverIdx === idx && dragFromIdx !== null && dragFromIdx !== idx;
+            return (
+              <div
+                key={p.id}
+                data-page-idx={idx}
+                onPointerDown={(e) => {
+                  if (e.button !== 0) return;
+                  if ((e.target as HTMLElement).closest("button")) return;
+                  dragFromRef.current = idx;
+                  dragOverRef.current = idx;
+                  setDragFromIdx(idx);
+                  setDragOverIdx(idx);
+                }}
+                className={`ot-card p-2.5 flex flex-col gap-2 group relative cursor-grab active:cursor-grabbing select-none transition-transform duration-150 ${
+                  isDragging
+                    ? "opacity-55 scale-95"
+                    : isDropTarget
+                      ? "ring-2 ring-[var(--ot-accent)] scale-[1.02]"
+                      : ""
+                }`}
+              >
+                <div className="aspect-[3/4] rounded-md bg-zinc-200 dark:bg-zinc-900 overflow-hidden flex items-center justify-center pointer-events-none">
+                  {p.thumb ? (
+                    <img
+                      src={p.thumb}
+                      alt={`Page ${idx + 1}`}
+                      draggable={false}
+                      style={{
+                        transform: `rotate(${p.rotation}deg)`,
+                        transition: "transform 180ms cubic-bezier(0.16, 1, 0.3, 1)",
+                      }}
+                      className="max-w-full max-h-full object-contain shadow-xs"
+                    />
+                  ) : (
+                    <span className="text-[12px] text-[var(--ot-ink-subtle)] ot-tabular">
+                      Page {p.sourceIndex + 1}
+                    </span>
+                  )}
+                </div>
 
               <div className="flex items-center justify-between gap-1 text-[11px] ot-tabular">
                 <span className="font-semibold text-[var(--ot-ink-muted)]">
@@ -326,8 +456,9 @@ export function OrganizePdfTool({ session }: { session: ToolSessionPayload }) {
                   </button>
                 </div>
               </div>
-            </div>
-          ))}
+              </div>
+            );
+          })}
         </div>
       )}
     </FormShell>

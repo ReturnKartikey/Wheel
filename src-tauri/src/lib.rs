@@ -192,10 +192,14 @@ pub fn open_tool_window(app: &AppHandle, tool: ToolID, files: Vec<String>) {
 }
 
 fn ensure_overlay_windows(app: &AppHandle) {
+    let wheel_size = app
+        .try_state::<AppState>()
+        .map(|st| st.settings.read().unwrap().wheel_size.clamp(280, 560) as f64)
+        .unwrap_or(380.0);
     if app.get_webview_window("wheel").is_none() {
         let _ = WebviewWindowBuilder::new(app, "wheel", WebviewUrl::App("/?window=wheel".into()))
             .title("Wheel Overlay")
-            .inner_size(380.0, 380.0)
+            .inner_size(wheel_size, wheel_size)
             .decorations(false)
             .transparent(true)
             .always_on_top(true)
@@ -208,7 +212,7 @@ fn ensure_overlay_windows(app: &AppHandle) {
     if app.get_webview_window("island").is_none() {
         if let Ok(win) = WebviewWindowBuilder::new(app, "island", WebviewUrl::App("/?window=island".into()))
             .title("Wheel Progress")
-            .inner_size(440.0, 130.0)
+            .inner_size(470.0, 148.0)
             .decorations(false)
             .transparent(true)
             .always_on_top(true)
@@ -250,12 +254,17 @@ fn get_settings(state: State<'_, AppState>) -> AppSettings {
 }
 
 #[tauri::command]
+fn get_windows_accent_color() -> Option<String> {
+    settings::get_windows_accent_hex()
+}
+
+#[tauri::command]
 fn save_settings(
     app: AppHandle,
     state: State<'_, AppState>,
     mut new_settings: AppSettings,
 ) -> Result<(), String> {
-    new_settings.jpeg_quality = new_settings.jpeg_quality.clamp(0.3, 1.0);
+    new_settings.normalize();
     let prev_autostart = state.settings.read().unwrap().launch_at_login;
     if prev_autostart != new_settings.launch_at_login {
         let autolaunch = app.autolaunch();
@@ -270,6 +279,11 @@ fn save_settings(
     {
         let mut w = state.settings.write().unwrap();
         *w = new_settings.clone();
+    }
+    if !new_settings.show_progress_island {
+        if let Some(win) = app.get_webview_window("island") {
+            let _ = win.hide();
+        }
     }
     let _ = app.emit("settings:updated", &new_settings);
     state.runner.emit_update();
@@ -939,16 +953,10 @@ struct PdfInfoPayload {
 async fn cmd_get_pdf_info(path: String, max_thumb_px: Option<u32>) -> Result<PdfInfoPayload, String> {
     tokio::task::spawn_blocking(move || {
         let p = Path::new(&path);
-        let rotations = pdf_ops::get_page_rotations(p)?;
-        let count = rotations.len();
         let px = max_thumb_px.unwrap_or(220);
-        let mut thumbnails = Vec::with_capacity(count);
-        for idx in 0..count {
-            let url = pdf_ops::render_pdf_thumbnail_data_url(p, idx, px).unwrap_or_default();
-            thumbnails.push(url);
-        }
+        let (rotations, thumbnails) = pdf_ops::inspect_pdf_with_thumbnails(p, px)?;
         Ok(PdfInfoPayload {
-            page_count: count,
+            page_count: rotations.len(),
             rotations,
             thumbnails,
         })
@@ -2118,11 +2126,29 @@ pub fn run() {
                     }
                     _ => {}
                 }
+                WindowEvent::DragDrop(drop_ev) if label.starts_with("tool-") => match drop_ev {
+                    DragDropEvent::Enter { .. } => {
+                        let _ = window.emit("tool:drag-hover", true);
+                    }
+                    DragDropEvent::Leave => {
+                        let _ = window.emit("tool:drag-hover", false);
+                    }
+                    DragDropEvent::Drop { paths, .. } => {
+                        let _ = window.emit("tool:drag-hover", false);
+                        let list: Vec<String> = paths
+                            .iter()
+                            .map(|p| p.to_string_lossy().to_string())
+                            .collect();
+                        let _ = window.emit("tool:drop-files", &list);
+                    }
+                    _ => {}
+                }
                 _ => {}
             }
         })
         .invoke_handler(tauri::generate_handler![
             get_settings,
+            get_windows_accent_color,
             save_settings,
             check_ffmpeg_health,
             install_ffmpeg,

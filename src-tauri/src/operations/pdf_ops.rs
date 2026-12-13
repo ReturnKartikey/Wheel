@@ -122,6 +122,10 @@ pub fn render_pdf_thumbnail_data_url(path: &Path, page_index: usize, max_px: u32
 
 pub fn get_page_rotations(path: &Path) -> Result<Vec<i32>, String> {
     let doc = load_lopdf(path)?;
+    Ok(extract_rotations_from_doc(&doc))
+}
+
+fn extract_rotations_from_doc(doc: &Document) -> Vec<i32> {
     let pages = doc.get_pages();
     let mut result = Vec::with_capacity(pages.len());
     for (_, page_id) in pages {
@@ -135,7 +139,82 @@ pub fn get_page_rotations(path: &Path) -> Result<Vec<i32>, String> {
         }
         result.push(rot);
     }
-    Ok(result)
+    result
+}
+
+/// Reads and parses the PDF once, returning page rotations and fast JPEG thumbnail data URLs.
+pub fn inspect_pdf_with_thumbnails(path: &Path, max_px: u32) -> Result<(Vec<i32>, Vec<String>), String> {
+    use base64::Engine;
+    use hayro::hayro_interpret::InterpreterSettings;
+    use hayro::hayro_syntax::{LoadPdfError, Pdf};
+    use hayro::vello_cpu::color::palette::css::WHITE;
+    use hayro::vello_cpu::peniko::ImageAlphaType;
+    use hayro::{render, PixmapSettings, RenderCache, RenderSettings};
+    use image::codecs::jpeg::JpegEncoder;
+
+    let pdf_raw = fs::read(path).map_err(|_| format!("Could not read {}.", file_name(path)))?;
+    if pdf_raw.is_empty() || pdf_raw.len() as u64 > crate::paths::MAX_PDF_EDITOR_BYTES {
+        return Err(format!("{} is empty or exceeds size limit.", file_name(path)));
+    }
+    let doc = Document::load_mem(&pdf_raw).map_err(|_| format!("Could not read {}.", file_name(path)))?;
+    if doc.is_encrypted() {
+        return Err(format!("{} is password protected.", file_name(path)));
+    }
+    let rotations = extract_rotations_from_doc(&doc);
+    let count = rotations.len();
+    if count == 0 {
+        return Err("The PDF has no pages.".into());
+    }
+    if max_px <= 48 {
+        return Ok((rotations, vec![String::new(); count]));
+    }
+
+    let pdf = Pdf::new(pdf_raw).map_err(|e| match e {
+        LoadPdfError::Decryption(_) => format!("{} is password protected.", file_name(path)),
+        LoadPdfError::Invalid => format!("Could not parse PDF {}.", file_name(path)),
+    })?;
+
+    let cache = RenderCache::new();
+    let interp = InterpreterSettings::default();
+    let r_set = RenderSettings::default();
+    let pages = pdf.pages();
+    let mut thumbs = Vec::with_capacity(count);
+
+    for page in pages.iter() {
+        let (rw, rh) = page.render_dimensions();
+        let max_dim = rw.max(rh).max(1.0);
+        let scale = ((max_px as f32) / max_dim).clamp(0.15, 2.5);
+        let p_set = PixmapSettings {
+            x_scale: scale,
+            y_scale: scale,
+            bg_color: WHITE,
+        };
+        let pixmap = render(page, &cache, &interp, &r_set, &p_set);
+        let w = pixmap.width() as u32;
+        let h = pixmap.height() as u32;
+        let rgba_bytes = pixmap.take_rgba8(ImageAlphaType::Alpha);
+        let mut rgb_bytes = Vec::with_capacity((w as usize) * (h as usize) * 3);
+        for px in rgba_bytes.chunks_exact(4) {
+            rgb_bytes.push(px[0]);
+            rgb_bytes.push(px[1]);
+            rgb_bytes.push(px[2]);
+        }
+        let mut jpg = Vec::new();
+        if JpegEncoder::new_with_quality(&mut jpg, 80)
+            .write_image(&rgb_bytes, w, h, image::ExtendedColorType::Rgb8)
+            .is_ok()
+        {
+            let b64 = base64::engine::general_purpose::STANDARD.encode(&jpg);
+            thumbs.push(format!("data:image/jpeg;base64,{b64}"));
+        } else {
+            thumbs.push(String::new());
+        }
+    }
+
+    while thumbs.len() < count {
+        thumbs.push(String::new());
+    }
+    Ok((rotations, thumbs))
 }
 
 pub fn merge_pdfs(sources: &[PathBuf], destination: &Path) -> Result<(), String> {
