@@ -2,11 +2,12 @@
 
 :root {
   color-scheme: light;
-  --ot-accent: #ff5e1a;
-  --ot-accent-hover: #ff7136;
+  --ot-accent: #f4844e;
+  --ot-accent-hover: #f79667;
   --ot-on-accent: #181715;
-  --ot-accent-soft: #fdece4;
-  --ot-accent-text: #a83400;
+  --ot-accent-soft: #fdf0e9;
+  --ot-accent-text: #b54815;
+  --ot-accent-glow: rgba(244, 132, 78, 0.24);
   --ot-bg: #f4f3f0;
   --ot-sidebar: #f4f3f0;
   --ot-card: #ffffff;
@@ -31,8 +32,8 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --ot-accent-soft: #2a160d;
-  --ot-accent-text: #ff7d45;
+  --ot-accent-soft: #281a13;
+  --ot-accent-text: #f69c70;
   --ot-bg: #121211;
   --ot-sidebar: #121211;
   --ot-card: #1a1a18;
@@ -52,8 +53,8 @@
 @media (prefers-color-scheme: dark) {
   :root[data-theme="system"] {
     color-scheme: dark;
-    --ot-accent-soft: #2a160d;
-    --ot-accent-text: #ff7d45;
+    --ot-accent-soft: #281a13;
+    --ot-accent-text: #f69c70;
     --ot-bg: #121211;
     --ot-sidebar: #121211;
     --ot-card: #1a1a18;
@@ -98,14 +99,6 @@ body.ot-window {
   color: var(--ot-ink);
 }
 
-:root[data-backdrop="mica"] body.ot-window {
-  background-image: radial-gradient(circle at 18% 0%, color-mix(in srgb, var(--ot-accent) 4%, transparent) 0%, transparent 48%);
-}
-
-:root[data-backdrop="solid"] body.ot-window {
-  background-image: none;
-}
-
 .ot-tabular {
   font-variant-numeric: tabular-nums;
 }
@@ -139,6 +132,7 @@ body.ot-window {
 .ot-btn:focus-visible,
 .ot-input:focus-visible,
 select:focus-visible,
+[role="combobox"]:focus-visible,
 [role="switch"]:focus-visible {
   outline: none;
   box-shadow: 0 0 0 2px var(--ot-bg), 0 0 0 4px var(--ot-accent);
@@ -236,6 +230,21 @@ select:focus-visible,
 
 .ot-modal-enter {
   animation: ot-modal-enter 180ms var(--ot-ease-out) both;
+}
+
+@keyframes ot-menu-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.ot-select-menu {
+  animation: ot-menu-enter 150ms var(--ot-ease-out) both;
 }
 
 @keyframes ot-wheel-enter {
