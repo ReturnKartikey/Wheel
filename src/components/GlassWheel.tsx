@@ -120,11 +120,10 @@ export function GlassWheel({
   const rawUid = useId().replace(/:/g, "");
   const idleGradId = `ot-wedge-idle-${rawUid}`;
   const sheenGradId = `ot-wedge-sheen-${rawUid}`;
+  const causticGradId = `ot-wedge-caustic-${rawUid}`;
   const activeGradId = `ot-wedge-active-${rawUid}`;
   const rimStrokeId = `ot-wedge-rim-${rawUid}`;
-  const haloGradId = `ot-wedge-halo-${rawUid}`;
-  const shadowFilterId = `ot-wedge-shadow-${rawUid}`;
-  const glowFilterId = `ot-wedge-glow-${rawUid}`;
+  const prismRingId = `ot-wedge-prism-${rawUid}`;
   const cx = 190;
   const cy = 190;
   const innerR = 64;
@@ -191,7 +190,7 @@ export function GlassWheel({
   return (
     <div
       ref={containerRef}
-      className="relative select-none ot-wheel-enter"
+      className="relative select-none"
       style={{ width: size, height: size }}
       onMouseMove={handleMouseMove}
       onMouseLeave={() => interactive && onHover?.(null)}
@@ -227,62 +226,72 @@ export function GlassWheel({
       ) : (
         <svg viewBox="0 0 380 380" className="w-full h-full overflow-visible">
           <defs>
-            {/* Smoked Liquid Glass base fill (translucent so backdrop shows through) */}
-            <linearGradient id={idleGradId} x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="rgba(42, 46, 56, 0.44)" />
-              <stop offset="50%" stopColor="rgba(24, 27, 34, 0.32)" />
-              <stop offset="100%" stopColor="rgba(16, 18, 24, 0.46)" />
+            {/* Smoked Liquid Glass base fill (translucent refractive gradient) */}
+            <linearGradient id={idleGradId} x1="0.1" y1="0" x2="0.9" y2="1">
+              <stop offset="0%" stopColor="rgba(255, 255, 255, 0.22)" />
+              <stop offset="32%" stopColor="rgba(42, 46, 58, 0.34)" />
+              <stop offset="72%" stopColor="rgba(18, 20, 28, 0.42)" />
+              <stop offset="100%" stopColor="rgba(255, 255, 255, 0.14)" />
             </linearGradient>
-            {/* Specular top-down Liquid Glass reflection layer */}
+            {/* Top-down specular Liquid Glass lensing sheen */}
             <linearGradient id={sheenGradId} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="rgba(255, 255, 255, 0.30)" />
-              <stop offset="42%" stopColor="rgba(255, 255, 255, 0.06)" />
-              <stop offset="100%" stopColor="rgba(255, 255, 255, 0.00)" />
+              <stop offset="0%" stopColor="rgba(255, 255, 255, 0.44)" />
+              <stop offset="28%" stopColor="rgba(255, 255, 255, 0.14)" />
+              <stop offset="68%" stopColor="rgba(255, 255, 255, 0.02)" />
+              <stop offset="100%" stopColor="rgba(255, 255, 255, 0.18)" />
             </linearGradient>
+            {/* Bottom internal caustic reflection bounce */}
+            <radialGradient id={causticGradId} cx="35%" cy="22%" r="72%">
+              <stop offset="0%" stopColor="rgba(255, 255, 255, 0.28)" />
+              <stop offset="45%" stopColor="rgba(219, 234, 254, 0.08)" />
+              <stop offset="100%" stopColor="rgba(255, 255, 255, 0.00)" />
+            </radialGradient>
             {/* Liquid Accent Glass active wedge */}
             <linearGradient id={activeGradId} x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="var(--ot-accent-hover, #f79667)" stopOpacity="0.90" />
-              <stop offset="52%" stopColor="var(--ot-accent, #f4844e)" stopOpacity="0.86" />
-              <stop offset="100%" stopColor="var(--ot-accent, #f4844e)" stopOpacity="0.94" />
+              <stop offset="0%" stopColor="var(--ot-accent-hover, #f79667)" stopOpacity="0.92" />
+              <stop offset="52%" stopColor="var(--ot-accent, #f4844e)" stopOpacity="0.88" />
+              <stop offset="100%" stopColor="var(--ot-accent, #f4844e)" stopOpacity="0.96" />
             </linearGradient>
-            {/* Prismatic specular rim gradient */}
+            {/* Prismatic chromatic Dispersion specular rim */}
             <linearGradient id={rimStrokeId} x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="rgba(255, 255, 255, 0.68)" />
-              <stop offset="50%" stopColor="rgba(255, 255, 255, 0.16)" />
-              <stop offset="100%" stopColor="rgba(255, 255, 255, 0.44)" />
+              <stop offset="0%" stopColor="rgba(255, 255, 255, 0.86)" />
+              <stop offset="30%" stopColor="rgba(224, 242, 254, 0.34)" />
+              <stop offset="65%" stopColor="rgba(255, 255, 255, 0.14)" />
+              <stop offset="100%" stopColor="rgba(255, 237, 213, 0.62)" />
             </linearGradient>
-            {/* Outer frosted halo */}
-            <radialGradient id={haloGradId} cx="50%" cy="50%" r="50%">
-              <stop offset="60%" stopColor="rgba(255, 255, 255, 0.03)" />
-              <stop offset="88%" stopColor="rgba(255, 255, 255, 0.13)" />
-              <stop offset="100%" stopColor="rgba(255, 255, 255, 0.06)" />
-            </radialGradient>
-            <filter id={shadowFilterId} x="-22%" y="-22%" width="144%" height="144%">
-              <feDropShadow dx="0" dy="5" stdDeviation="6" floodColor="rgba(0,0,0,0.28)" />
-            </filter>
-            <filter id={glowFilterId} x="-26%" y="-26%" width="152%" height="152%">
-              <feDropShadow dx="0" dy="5" stdDeviation="6" floodColor="var(--ot-accent-glow, rgba(244, 132, 78, 0.24))" />
-            </filter>
+            <linearGradient id={prismRingId} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="rgba(255, 255, 255, 0.58)" />
+              <stop offset="45%" stopColor="rgba(186, 230, 253, 0.24)" />
+              <stop offset="100%" stopColor="rgba(255, 255, 255, 0.42)" />
+            </linearGradient>
           </defs>
 
-          {/* Outer refractive Liquid Glass torus */}
+          {/* Outer refractive Liquid Glass lens rim (zero-filter GPU vector) */}
           <circle
             cx={cx}
             cy={cy}
-            r={outerR + 8}
-            fill={`url(#${haloGradId})`}
-            stroke={`url(#${rimStrokeId})`}
-            strokeWidth="1.15"
+            r={outerR + 7}
+            fill="rgba(16, 18, 24, 0.14)"
+            stroke={`url(#${prismRingId})`}
+            strokeWidth="1.25"
+          />
+          <circle
+            cx={cx}
+            cy={cy}
+            r={outerR + 5.5}
+            fill="none"
+            stroke="rgba(0, 0, 0, 0.22)"
+            strokeWidth="0.9"
           />
 
-          {/* Subtle inner glass refraction ring */}
+          {/* Inner optical glass refraction bevel */}
           <circle
             cx={cx}
             cy={cy}
             r={innerR - 4}
             fill="none"
-            stroke="rgba(255, 255, 255, 0.22)"
-            strokeWidth="0.9"
+            stroke="rgba(255, 255, 255, 0.30)"
+            strokeWidth="1.1"
           />
 
           {items.map((item, index) => {
@@ -303,10 +312,9 @@ export function GlassWheel({
                   selected ? `translate(${cx},${cy}) scale(1.032) translate(${-cx},${-cy})` : ""
                 }`}
                 style={{
-                  transition: "transform 160ms cubic-bezier(0.2, 0, 0, 1)",
+                  transition: "transform 95ms cubic-bezier(0.2, 0, 0, 1)",
                   cursor: interactive ? "pointer" : "default",
                 }}
-                filter={selected ? `url(#${glowFilterId})` : `url(#${shadowFilterId})`}
               >
                 {/* Translucent Liquid Glass base */}
                 <path
@@ -314,13 +322,21 @@ export function GlassWheel({
                   fill={selected ? `url(#${activeGradId})` : `url(#${idleGradId})`}
                   fillRule="evenodd"
                 />
-                {/* Top specular glass sheen */}
+                {/* Optical caustic sheen */}
+                {!selected && (
+                  <path
+                    d={d}
+                    fill={`url(#${causticGradId})`}
+                    fillRule="evenodd"
+                  />
+                )}
+                {/* Top specular glass reflection & prismatic rim */}
                 <path
                   d={d}
                   fill={`url(#${sheenGradId})`}
                   fillRule="evenodd"
-                  stroke={selected ? "rgba(255, 232, 214, 0.88)" : `url(#${rimStrokeId})`}
-                  strokeWidth={selected ? "1.6" : "1.15"}
+                  stroke={selected ? "rgba(255, 240, 228, 0.92)" : `url(#${rimStrokeId})`}
+                  strokeWidth={selected ? "1.75" : "1.25"}
                 />
                 <foreignObject
                   x={lx - 38}
@@ -358,11 +374,10 @@ export function GlassWheel({
             className="px-3.5 h-[34px] max-w-[116px] rounded-full flex items-center justify-center"
             style={{
               background:
-                "linear-gradient(180deg, rgba(255,255,255,0.28) 0%, rgba(28,32,40,0.48) 100%)",
-              backdropFilter: "blur(18px) saturate(165%)",
-              border: "1px solid rgba(255,255,255,0.46)",
+                "linear-gradient(180deg, rgba(44,48,58,0.88) 0%, rgba(18,20,26,0.92) 100%)",
+              border: "1px solid rgba(255,255,255,0.34)",
               boxShadow:
-                "inset 0 1px 0 rgba(255,255,255,0.58), 0 6px 20px rgba(0,0,0,0.32)",
+                "inset 0 1px 0 rgba(255,255,255,0.36), 0 6px 18px rgba(0,0,0,0.36)",
               color: "#ffffff",
               textShadow: "0 1px 2px rgba(0,0,0,0.55)",
             }}
