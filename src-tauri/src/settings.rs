@@ -210,6 +210,8 @@ pub struct AppSettings {
     pub auto_check_updates: bool,
     pub update_channel: UpdateChannel,
     pub enable_drag_wheels: bool,
+    pub explorer_context_menu: bool,
+    pub wheel_hover_sound: bool,
     pub drag_hotkeys: DragHotkeys,
     pub hidden_wheel_formats: Vec<String>,
     pub hidden_wheel_tools: Vec<String>,
@@ -246,6 +248,8 @@ impl Default for AppSettings {
             auto_check_updates: true,
             update_channel: UpdateChannel::Stable,
             enable_drag_wheels: true,
+            explorer_context_menu: true,
+            wheel_hover_sound: false,
             drag_hotkeys: DragHotkeys::default(),
             hidden_wheel_formats: Vec::new(),
             hidden_wheel_tools: Vec::new(),
@@ -384,6 +388,104 @@ pub fn get_windows_accent_hex() -> Option<String> {
 #[cfg(not(windows))]
 pub fn get_windows_accent_hex() -> Option<String> {
     None
+}
+
+#[cfg(windows)]
+fn encode_wide_null(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+#[cfg(windows)]
+fn reg_set_sz(subkey: &str, name: Option<&str>, value: &str) -> Result<(), String> {
+    use windows::core::PCWSTR;
+    use windows::Win32::System::Registry::{
+        RegCloseKey, RegCreateKeyW, RegSetValueExW, HKEY, HKEY_CURRENT_USER, REG_SZ,
+    };
+
+    let sub_w = encode_wide_null(subkey);
+    let mut hkey = HKEY::default();
+    let status = unsafe { RegCreateKeyW(HKEY_CURRENT_USER, PCWSTR(sub_w.as_ptr()), &mut hkey) };
+    if status.0 != 0 {
+        return Err(format!("Registry create failed for {subkey}: {}", status.0));
+    }
+    let val_w = encode_wide_null(value);
+    let bytes = unsafe {
+        std::slice::from_raw_parts(val_w.as_ptr() as *const u8, val_w.len() * std::mem::size_of::<u16>())
+    };
+    let name_w = name.map(encode_wide_null);
+    let name_ptr = name_w
+        .as_ref()
+        .map(|w| PCWSTR(w.as_ptr()))
+        .unwrap_or_else(PCWSTR::null);
+    let set_status = unsafe { RegSetValueExW(hkey, name_ptr, Some(0), REG_SZ, Some(bytes)) };
+    unsafe {
+        let _ = RegCloseKey(hkey);
+    }
+    if set_status.0 != 0 {
+        return Err(format!("Registry write failed for {subkey}: {}", set_status.0));
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn reg_delete_tree(subkey: &str) {
+    use windows::core::PCWSTR;
+    use windows::Win32::System::Registry::{RegDeleteTreeW, HKEY_CURRENT_USER};
+    let sub_w = encode_wide_null(subkey);
+    unsafe {
+        let _ = RegDeleteTreeW(HKEY_CURRENT_USER, PCWSTR(sub_w.as_ptr()));
+    }
+}
+
+/// Registers or removes Windows Explorer per-user right-click context menu entries under HKCU.
+#[cfg(windows)]
+pub fn sync_explorer_context_menu(enabled: bool) -> Result<(), String> {
+    const FILE_ROOT: &str = r"Software\Classes\*\shell\Wheel";
+    const DIR_ROOT: &str = r"Software\Classes\Directory\shell\Wheel";
+
+    if !enabled {
+        reg_delete_tree(FILE_ROOT);
+        reg_delete_tree(DIR_ROOT);
+        return Ok(());
+    }
+
+    let exe = std::env::current_exe().map_err(|e| format!("Could not resolve wheel.exe path: {e}"))?;
+    let exe_str = exe.to_string_lossy().to_string();
+    let icon_val = format!("{exe_str},0");
+
+    // Cascading submenu on files
+    reg_set_sz(FILE_ROOT, Some("MUIVerb"), "Wheel")?;
+    reg_set_sz(FILE_ROOT, Some("Icon"), &icon_val)?;
+    reg_set_sz(FILE_ROOT, Some("SubCommands"), "")?;
+
+    for (sub, label, flag) in [
+        ("01Convert", "Convert with Wheel", "--wheel-convert"),
+        ("02Tools", "Edit with Wheel Tools", "--wheel-tools"),
+        ("03Actions", "Wheel File Actions", "--wheel-actions"),
+        ("04Batch", "Open in Wheel Batch Window", "--batch"),
+    ] {
+        let verb_key = format!(r"{FILE_ROOT}\shell\{sub}");
+        let cmd_key = format!(r"{verb_key}\command");
+        reg_set_sz(&verb_key, Some("MUIVerb"), label)?;
+        reg_set_sz(&verb_key, Some("Icon"), &icon_val)?;
+        reg_set_sz(&cmd_key, None, &format!("\"{exe_str}\" {flag} \"%1\""))?;
+    }
+
+    // Folder action
+    reg_set_sz(DIR_ROOT, Some("MUIVerb"), "Open Folder in Wheel")?;
+    reg_set_sz(DIR_ROOT, Some("Icon"), &icon_val)?;
+    reg_set_sz(
+        &format!(r"{DIR_ROOT}\command"),
+        None,
+        &format!("\"{exe_str}\" --batch \"%1\""),
+    )?;
+
+    Ok(())
+}
+
+#[cfg(not(windows))]
+pub fn sync_explorer_context_menu(_enabled: bool) -> Result<(), String> {
+    Ok(())
 }
 
 pub fn user_downloads_dir() -> PathBuf {
