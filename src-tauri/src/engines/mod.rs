@@ -1,3 +1,4 @@
+pub mod archive_engine;
 pub mod audio_engine;
 pub mod document_engine;
 pub mod docx_reader;
@@ -48,10 +49,7 @@ pub fn convert_file(req: ConversionRequest<'_>) -> Result<PathBuf, String> {
         FormatCategory::Video => video_engine::convert(&req, &staged.stage_path),
         FormatCategory::Document => document_engine::convert(&req, &staged.stage_path),
         FormatCategory::Subtitle => subtitle_engine::convert(&req, &staged.stage_path),
-        FormatCategory::Archive => Err(format!(
-            "Archive conversion from {} is disabled for safety.",
-            req.source_format.display_name()
-        )),
+        FormatCategory::Archive => archive_engine::convert(&req, &staged.stage_path),
     };
 
     match res {
