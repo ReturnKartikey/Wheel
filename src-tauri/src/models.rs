@@ -37,9 +37,11 @@ pub enum FileFormat {
     Svg,
     Avif,
     Bmp,
+    Ico,
     Gif,
     Mp3,
     M4a,
+    Aac,
     Wav,
     Flac,
     Ogg,
@@ -47,17 +49,28 @@ pub enum FileFormat {
     Aiff,
     Wma,
     Mp4,
+    M4v,
     Mov,
     Mkv,
     Webm,
     Avi,
     Wmv,
+    Ts,
     Pdf,
     Docx,
     Txt,
+    Md,
+    Html,
+    Csv,
+    Tsv,
+    Json,
+    Epub,
     Srt,
     Vtt,
+    Ass,
     Zip,
+    #[serde(rename = "7z")]
+    SevenZ,
     Tar,
     Gz,
     Rar,
@@ -65,36 +78,89 @@ pub enum FileFormat {
 
 impl FileFormat {
     pub const ALL: &'static [FileFormat] = &[
-        Self::Jpg, Self::Png, Self::Webp, Self::Heic, Self::Tiff, Self::Svg, Self::Avif, Self::Bmp, Self::Gif,
-        Self::Mp3, Self::M4a, Self::Wav, Self::Flac, Self::Ogg, Self::Opus, Self::Aiff, Self::Wma,
-        Self::Mp4, Self::Mov, Self::Mkv, Self::Webm, Self::Avi, Self::Wmv,
-        Self::Pdf, Self::Docx, Self::Txt,
-        Self::Srt, Self::Vtt,
-        Self::Zip, Self::Tar, Self::Gz, Self::Rar,
+        Self::Jpg, Self::Png, Self::Webp, Self::Heic, Self::Tiff, Self::Svg, Self::Avif, Self::Bmp, Self::Ico, Self::Gif,
+        Self::Mp3, Self::M4a, Self::Aac, Self::Wav, Self::Flac, Self::Ogg, Self::Opus, Self::Aiff, Self::Wma,
+        Self::Mp4, Self::M4v, Self::Mov, Self::Mkv, Self::Webm, Self::Avi, Self::Wmv, Self::Ts,
+        Self::Pdf, Self::Docx, Self::Txt, Self::Md, Self::Html, Self::Csv, Self::Tsv, Self::Json, Self::Epub,
+        Self::Srt, Self::Vtt, Self::Ass,
+        Self::Zip, Self::SevenZ, Self::Tar, Self::Gz, Self::Rar,
     ];
 
     pub const IMAGE_TARGETS: &'static [FileFormat] = &[
-        Self::Jpg, Self::Png, Self::Webp, Self::Heic, Self::Tiff, Self::Avif, Self::Bmp, Self::Pdf,
+        Self::Jpg, Self::Png, Self::Webp, Self::Heic, Self::Tiff, Self::Avif, Self::Bmp, Self::Ico, Self::Pdf,
     ];
 
     pub const AUDIO: &'static [FileFormat] = &[
-        Self::Mp3, Self::M4a, Self::Wav, Self::Flac, Self::Ogg, Self::Opus, Self::Aiff, Self::Wma,
+        Self::Mp3, Self::M4a, Self::Aac, Self::Wav, Self::Flac, Self::Ogg, Self::Opus, Self::Aiff, Self::Wma,
     ];
 
     pub const VIDEO: &'static [FileFormat] = &[
         Self::Mp4, Self::Mov, Self::Mkv, Self::Webm, Self::Avi, Self::Wmv,
     ];
 
-    pub const SUBTITLES: &'static [FileFormat] = &[Self::Srt, Self::Vtt];
+    pub const SUBTITLES: &'static [FileFormat] = &[Self::Srt, Self::Vtt, Self::Ass];
+
+    pub const ARCHIVE_TARGETS: &'static [FileFormat] = &[
+        Self::Zip, Self::SevenZ, Self::Tar, Self::Gz,
+    ];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Jpg => "jpg",
+            Self::Png => "png",
+            Self::Webp => "webp",
+            Self::Heic => "heic",
+            Self::Tiff => "tiff",
+            Self::Svg => "svg",
+            Self::Avif => "avif",
+            Self::Bmp => "bmp",
+            Self::Ico => "ico",
+            Self::Gif => "gif",
+            Self::Mp3 => "mp3",
+            Self::M4a => "m4a",
+            Self::Aac => "aac",
+            Self::Wav => "wav",
+            Self::Flac => "flac",
+            Self::Ogg => "ogg",
+            Self::Opus => "opus",
+            Self::Aiff => "aiff",
+            Self::Wma => "wma",
+            Self::Mp4 => "mp4",
+            Self::M4v => "m4v",
+            Self::Mov => "mov",
+            Self::Mkv => "mkv",
+            Self::Webm => "webm",
+            Self::Avi => "avi",
+            Self::Wmv => "wmv",
+            Self::Ts => "ts",
+            Self::Pdf => "pdf",
+            Self::Docx => "docx",
+            Self::Txt => "txt",
+            Self::Md => "md",
+            Self::Html => "html",
+            Self::Csv => "csv",
+            Self::Tsv => "tsv",
+            Self::Json => "json",
+            Self::Epub => "epub",
+            Self::Srt => "srt",
+            Self::Vtt => "vtt",
+            Self::Ass => "ass",
+            Self::Zip => "zip",
+            Self::SevenZ => "7z",
+            Self::Tar => "tar",
+            Self::Gz => "gz",
+            Self::Rar => "rar",
+        }
+    }
 
     pub fn category(self) -> FormatCategory {
         match self {
-            Self::Jpg | Self::Png | Self::Webp | Self::Heic | Self::Tiff | Self::Svg | Self::Avif | Self::Bmp => FormatCategory::Image,
-            Self::Gif | Self::Mp4 | Self::Mov | Self::Mkv | Self::Webm | Self::Avi | Self::Wmv => FormatCategory::Video,
-            Self::Mp3 | Self::M4a | Self::Wav | Self::Flac | Self::Ogg | Self::Opus | Self::Aiff | Self::Wma => FormatCategory::Audio,
-            Self::Pdf | Self::Docx | Self::Txt => FormatCategory::Document,
-            Self::Srt | Self::Vtt => FormatCategory::Subtitle,
-            Self::Zip | Self::Tar | Self::Gz | Self::Rar => FormatCategory::Archive,
+            Self::Jpg | Self::Png | Self::Webp | Self::Heic | Self::Tiff | Self::Svg | Self::Avif | Self::Bmp | Self::Ico => FormatCategory::Image,
+            Self::Gif | Self::Mp4 | Self::M4v | Self::Mov | Self::Mkv | Self::Webm | Self::Avi | Self::Wmv | Self::Ts => FormatCategory::Video,
+            Self::Mp3 | Self::M4a | Self::Aac | Self::Wav | Self::Flac | Self::Ogg | Self::Opus | Self::Aiff | Self::Wma => FormatCategory::Audio,
+            Self::Pdf | Self::Docx | Self::Txt | Self::Md | Self::Html | Self::Csv | Self::Tsv | Self::Json | Self::Epub => FormatCategory::Document,
+            Self::Srt | Self::Vtt | Self::Ass => FormatCategory::Subtitle,
+            Self::Zip | Self::SevenZ | Self::Tar | Self::Gz | Self::Rar => FormatCategory::Archive,
         }
     }
 
@@ -108,9 +174,11 @@ impl FileFormat {
             Self::Svg => "SVG",
             Self::Avif => "AVIF",
             Self::Bmp => "BMP",
+            Self::Ico => "ICO",
             Self::Gif => "GIF",
             Self::Mp3 => "MP3",
             Self::M4a => "M4A",
+            Self::Aac => "AAC",
             Self::Wav => "WAV",
             Self::Flac => "FLAC",
             Self::Ogg => "OGG",
@@ -118,17 +186,27 @@ impl FileFormat {
             Self::Aiff => "AIFF",
             Self::Wma => "WMA",
             Self::Mp4 => "MP4",
+            Self::M4v => "M4V",
             Self::Mov => "MOV",
             Self::Mkv => "MKV",
             Self::Webm => "WEBM",
             Self::Avi => "AVI",
             Self::Wmv => "WMV",
+            Self::Ts => "TS",
             Self::Pdf => "PDF",
             Self::Docx => "DOCX",
             Self::Txt => "TXT",
+            Self::Md => "MD",
+            Self::Html => "HTML",
+            Self::Csv => "CSV",
+            Self::Tsv => "TSV",
+            Self::Json => "JSON",
+            Self::Epub => "EPUB",
             Self::Srt => "SRT",
             Self::Vtt => "VTT",
+            Self::Ass => "ASS",
             Self::Zip => "ZIP",
+            Self::SevenZ => "7Z",
             Self::Tar => "TAR",
             Self::Gz => "GZIP",
             Self::Rar => "RAR",
@@ -145,9 +223,11 @@ impl FileFormat {
             Self::Svg => "svg",
             Self::Avif => "avif",
             Self::Bmp => "bmp",
+            Self::Ico => "ico",
             Self::Gif => "gif",
             Self::Mp3 => "mp3",
             Self::M4a => "m4a",
+            Self::Aac => "aac",
             Self::Wav => "wav",
             Self::Flac => "flac",
             Self::Ogg => "ogg",
@@ -155,17 +235,27 @@ impl FileFormat {
             Self::Aiff => "aiff",
             Self::Wma => "wma",
             Self::Mp4 => "mp4",
+            Self::M4v => "m4v",
             Self::Mov => "mov",
             Self::Mkv => "mkv",
             Self::Webm => "webm",
             Self::Avi => "avi",
             Self::Wmv => "wmv",
+            Self::Ts => "ts",
             Self::Pdf => "pdf",
             Self::Docx => "docx",
             Self::Txt => "txt",
+            Self::Md => "md",
+            Self::Html => "html",
+            Self::Csv => "csv",
+            Self::Tsv => "tsv",
+            Self::Json => "json",
+            Self::Epub => "epub",
             Self::Srt => "srt",
             Self::Vtt => "vtt",
+            Self::Ass => "ass",
             Self::Zip => "zip",
+            Self::SevenZ => "7z",
             Self::Tar => "tar",
             Self::Gz => "tar.gz",
             Self::Rar => "rar",
@@ -182,27 +272,39 @@ impl FileFormat {
             Self::Svg => &["svg"],
             Self::Avif => &["avif"],
             Self::Bmp => &["bmp"],
+            Self::Ico => &["ico"],
             Self::Gif => &["gif"],
             Self::Mp3 => &["mp3"],
-            Self::M4a => &["m4a", "aac", "m4b"],
+            Self::M4a => &["m4a", "m4b"],
+            Self::Aac => &["aac"],
             Self::Wav => &["wav"],
             Self::Flac => &["flac"],
             Self::Ogg => &["ogg"],
             Self::Opus => &["opus"],
             Self::Aiff => &["aiff", "aif"],
             Self::Wma => &["wma"],
-            Self::Mp4 => &["mp4", "m4v"],
+            Self::Mp4 => &["mp4"],
+            Self::M4v => &["m4v"],
             Self::Mov => &["mov", "qt"],
             Self::Mkv => &["mkv"],
             Self::Webm => &["webm"],
             Self::Avi => &["avi"],
             Self::Wmv => &["wmv"],
+            Self::Ts => &["ts", "mts", "m2ts"],
             Self::Pdf => &["pdf"],
             Self::Docx => &["docx"],
-            Self::Txt => &["txt", "text", "md", "log"],
+            Self::Txt => &["txt", "text", "log"],
+            Self::Md => &["md", "markdown"],
+            Self::Html => &["html", "htm"],
+            Self::Csv => &["csv"],
+            Self::Tsv => &["tsv"],
+            Self::Json => &["json"],
+            Self::Epub => &["epub"],
             Self::Srt => &["srt"],
             Self::Vtt => &["vtt"],
+            Self::Ass => &["ass", "ssa"],
             Self::Zip => &["zip"],
+            Self::SevenZ => &["7z"],
             Self::Tar => &["tar"],
             Self::Gz => &["gz", "tgz"],
             Self::Rar => &["rar"],
@@ -232,13 +334,13 @@ impl ConversionMatrix {
                 v.push(FileFormat::Docx);
                 v
             }
-            FileFormat::Webp | FileFormat::Heic | FileFormat::Tiff | FileFormat::Svg | FileFormat::Avif | FileFormat::Bmp => {
+            FileFormat::Webp | FileFormat::Heic | FileFormat::Tiff | FileFormat::Svg | FileFormat::Avif | FileFormat::Bmp | FileFormat::Ico => {
                 FileFormat::IMAGE_TARGETS.to_vec()
             }
-            FileFormat::Mp3 | FileFormat::M4a | FileFormat::Wav | FileFormat::Flac | FileFormat::Ogg | FileFormat::Opus | FileFormat::Aiff | FileFormat::Wma => {
+            FileFormat::Mp3 | FileFormat::M4a | FileFormat::Aac | FileFormat::Wav | FileFormat::Flac | FileFormat::Ogg | FileFormat::Opus | FileFormat::Aiff | FileFormat::Wma => {
                 FileFormat::AUDIO.to_vec()
             }
-            FileFormat::Mp4 | FileFormat::Mov | FileFormat::Mkv | FileFormat::Webm | FileFormat::Avi | FileFormat::Wmv => {
+            FileFormat::Mp4 | FileFormat::M4v | FileFormat::Mov | FileFormat::Mkv | FileFormat::Webm | FileFormat::Avi | FileFormat::Wmv | FileFormat::Ts => {
                 let mut v = FileFormat::VIDEO.to_vec();
                 v.push(FileFormat::Gif);
                 v.push(FileFormat::Mp3);
@@ -246,14 +348,23 @@ impl ConversionMatrix {
             }
             FileFormat::Gif => FileFormat::VIDEO.to_vec(),
             FileFormat::Pdf => vec![FileFormat::Docx, FileFormat::Jpg, FileFormat::Png, FileFormat::Txt],
-            FileFormat::Txt => vec![FileFormat::Pdf, FileFormat::Jpg, FileFormat::Png, FileFormat::Srt, FileFormat::Vtt],
-            FileFormat::Srt | FileFormat::Vtt => {
+            FileFormat::Txt => vec![FileFormat::Pdf, FileFormat::Jpg, FileFormat::Png, FileFormat::Srt, FileFormat::Vtt, FileFormat::Ass],
+            FileFormat::Md => vec![FileFormat::Pdf, FileFormat::Html, FileFormat::Txt, FileFormat::Docx],
+            FileFormat::Html => vec![FileFormat::Pdf, FileFormat::Txt, FileFormat::Md],
+            FileFormat::Csv => vec![FileFormat::Pdf, FileFormat::Json, FileFormat::Tsv, FileFormat::Txt],
+            FileFormat::Tsv => vec![FileFormat::Pdf, FileFormat::Csv, FileFormat::Json],
+            FileFormat::Json => vec![FileFormat::Csv, FileFormat::Txt, FileFormat::Pdf],
+            FileFormat::Epub => vec![FileFormat::Pdf, FileFormat::Txt],
+            FileFormat::Srt | FileFormat::Vtt | FileFormat::Ass => {
                 let mut v = FileFormat::SUBTITLES.to_vec();
                 v.push(FileFormat::Txt);
                 v
             }
             FileFormat::Docx => vec![FileFormat::Txt, FileFormat::Pdf],
-            FileFormat::Zip | FileFormat::Tar | FileFormat::Gz | FileFormat::Rar => vec![],
+            FileFormat::Zip | FileFormat::SevenZ | FileFormat::Tar | FileFormat::Gz => {
+                FileFormat::ARCHIVE_TARGETS.to_vec()
+            }
+            FileFormat::Rar => vec![],
         };
         list.retain(|f| *f != source);
         list
@@ -339,6 +450,37 @@ impl ToolID {
         Self::OrganizePDF,
         Self::SplitPDF,
     ];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Compress => "compress",
+            Self::EditMetadata => "editMetadata",
+            Self::EditImage => "editImage",
+            Self::FrameImage => "frameImage",
+            Self::CropImage => "cropImage",
+            Self::RedactImage => "redactImage",
+            Self::ResizeImage => "resizeImage",
+            Self::RotateImage => "rotateImage",
+            Self::CreatePDF => "createPDF",
+            Self::CreateCollage => "createCollage",
+            Self::TrimVideo => "trimVideo",
+            Self::CropVideo => "cropVideo",
+            Self::ChangeVideoSpeed => "changeVideoSpeed",
+            Self::JoinVideos => "joinVideos",
+            Self::VideoSnapshots => "videoSnapshots",
+            Self::SplitVideo => "splitVideo",
+            Self::RedactVideo => "redactVideo",
+            Self::NormalizeAudio => "normalizeAudio",
+            Self::AudioToVideo => "audioToVideo",
+            Self::TrimAudio => "trimAudio",
+            Self::AudioChannels => "audioChannels",
+            Self::RedactAudio => "redactAudio",
+            Self::AnnotatePDF => "annotatePDF",
+            Self::MergePDF => "mergePDF",
+            Self::OrganizePDF => "organizePDF",
+            Self::SplitPDF => "splitPDF",
+        }
+    }
 
     pub fn title(self) -> &'static str {
         match self {
@@ -507,6 +649,16 @@ impl FileActionId {
         Self::Hash,
     ];
 
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Reveal => "reveal",
+            Self::Copy => "copy",
+            Self::Paths => "paths",
+            Self::Duplicate => "duplicate",
+            Self::Hash => "hash",
+        }
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Self::Reveal => "Reveal",
@@ -655,6 +807,7 @@ pub struct WheelPresentationPayload {
     pub empty_detail: String,
     pub center_x: f64,
     pub center_y: f64,
+    pub wheel_size: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

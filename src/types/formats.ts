@@ -15,9 +15,11 @@ export type FileFormat =
   | "svg"
   | "avif"
   | "bmp"
+  | "ico"
   | "gif"
   | "mp3"
   | "m4a"
+  | "aac"
   | "wav"
   | "flac"
   | "ogg"
@@ -25,17 +27,27 @@ export type FileFormat =
   | "aiff"
   | "wma"
   | "mp4"
+  | "m4v"
   | "mov"
   | "mkv"
   | "webm"
   | "avi"
   | "wmv"
+  | "ts"
   | "pdf"
   | "docx"
   | "txt"
+  | "md"
+  | "html"
+  | "csv"
+  | "tsv"
+  | "json"
+  | "epub"
   | "srt"
   | "vtt"
+  | "ass"
   | "zip"
+  | "7z"
   | "tar"
   | "gz"
   | "rar";
@@ -57,27 +69,39 @@ export const FORMAT_META: Record<FileFormat, FormatMeta> = {
   svg: { id: "svg", displayName: "SVG", extension: "svg", category: "image", aliases: ["svg"] },
   avif: { id: "avif", displayName: "AVIF", extension: "avif", category: "image", aliases: ["avif"] },
   bmp: { id: "bmp", displayName: "BMP", extension: "bmp", category: "image", aliases: ["bmp"] },
+  ico: { id: "ico", displayName: "ICO", extension: "ico", category: "image", aliases: ["ico"] },
   gif: { id: "gif", displayName: "GIF", extension: "gif", category: "video", aliases: ["gif"] },
   mp3: { id: "mp3", displayName: "MP3", extension: "mp3", category: "audio", aliases: ["mp3"] },
-  m4a: { id: "m4a", displayName: "M4A", extension: "m4a", category: "audio", aliases: ["m4a", "aac", "m4b"] },
+  m4a: { id: "m4a", displayName: "M4A", extension: "m4a", category: "audio", aliases: ["m4a", "m4b"] },
+  aac: { id: "aac", displayName: "AAC", extension: "aac", category: "audio", aliases: ["aac"] },
   wav: { id: "wav", displayName: "WAV", extension: "wav", category: "audio", aliases: ["wav"] },
   flac: { id: "flac", displayName: "FLAC", extension: "flac", category: "audio", aliases: ["flac"] },
   ogg: { id: "ogg", displayName: "OGG", extension: "ogg", category: "audio", aliases: ["ogg"] },
   opus: { id: "opus", displayName: "OPUS", extension: "opus", category: "audio", aliases: ["opus"] },
   aiff: { id: "aiff", displayName: "AIFF", extension: "aiff", category: "audio", aliases: ["aiff", "aif"] },
   wma: { id: "wma", displayName: "WMA", extension: "wma", category: "audio", aliases: ["wma"] },
-  mp4: { id: "mp4", displayName: "MP4", extension: "mp4", category: "video", aliases: ["mp4", "m4v"] },
+  mp4: { id: "mp4", displayName: "MP4", extension: "mp4", category: "video", aliases: ["mp4"] },
+  m4v: { id: "m4v", displayName: "M4V", extension: "m4v", category: "video", aliases: ["m4v"] },
   mov: { id: "mov", displayName: "MOV", extension: "mov", category: "video", aliases: ["mov", "qt"] },
   mkv: { id: "mkv", displayName: "MKV", extension: "mkv", category: "video", aliases: ["mkv"] },
   webm: { id: "webm", displayName: "WEBM", extension: "webm", category: "video", aliases: ["webm"] },
   avi: { id: "avi", displayName: "AVI", extension: "avi", category: "video", aliases: ["avi"] },
   wmv: { id: "wmv", displayName: "WMV", extension: "wmv", category: "video", aliases: ["wmv"] },
+  ts: { id: "ts", displayName: "TS", extension: "ts", category: "video", aliases: ["ts", "mts", "m2ts"] },
   pdf: { id: "pdf", displayName: "PDF", extension: "pdf", category: "document", aliases: ["pdf"] },
   docx: { id: "docx", displayName: "DOCX", extension: "docx", category: "document", aliases: ["docx"] },
-  txt: { id: "txt", displayName: "TXT", extension: "txt", category: "document", aliases: ["txt", "text", "md", "log"] },
+  txt: { id: "txt", displayName: "TXT", extension: "txt", category: "document", aliases: ["txt", "text", "log"] },
+  md: { id: "md", displayName: "MD", extension: "md", category: "document", aliases: ["md", "markdown"] },
+  html: { id: "html", displayName: "HTML", extension: "html", category: "document", aliases: ["html", "htm"] },
+  csv: { id: "csv", displayName: "CSV", extension: "csv", category: "document", aliases: ["csv"] },
+  tsv: { id: "tsv", displayName: "TSV", extension: "tsv", category: "document", aliases: ["tsv"] },
+  json: { id: "json", displayName: "JSON", extension: "json", category: "document", aliases: ["json"] },
+  epub: { id: "epub", displayName: "EPUB", extension: "epub", category: "document", aliases: ["epub"] },
   srt: { id: "srt", displayName: "SRT", extension: "srt", category: "subtitle", aliases: ["srt"] },
   vtt: { id: "vtt", displayName: "VTT", extension: "vtt", category: "subtitle", aliases: ["vtt"] },
+  ass: { id: "ass", displayName: "ASS", extension: "ass", category: "subtitle", aliases: ["ass", "ssa"] },
   zip: { id: "zip", displayName: "ZIP", extension: "zip", category: "archive", aliases: ["zip"] },
+  "7z": { id: "7z", displayName: "7Z", extension: "7z", category: "archive", aliases: ["7z"] },
   tar: { id: "tar", displayName: "TAR", extension: "tar", category: "archive", aliases: ["tar"] },
   gz: { id: "gz", displayName: "GZIP", extension: "tar.gz", category: "archive", aliases: ["gz", "tgz"] },
   rar: { id: "rar", displayName: "RAR", extension: "rar", category: "archive", aliases: ["rar"] },
