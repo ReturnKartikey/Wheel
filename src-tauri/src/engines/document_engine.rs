@@ -8,7 +8,10 @@ use ab_glyph::{Font, FontRef, PxScale, ScaleFont};
 use image::{Rgb, RgbImage};
 use lopdf::content::{Content, Operation};
 use lopdf::{dictionary, Document, Object, Stream};
-use std::fs;
+use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
+use std::collections::HashMap;
+use std::fs::{self, File};
+use std::io::Read;
 use std::path::Path;
 
 const PAGE_W: f64 = 612.0;
@@ -218,6 +221,12 @@ pub fn convert(req: &ConversionRequest<'_>, stage_path: &Path) -> Result<(), Str
         FileFormat::Pdf => convert_pdf(req, stage_path),
         FileFormat::Txt => convert_txt(req, stage_path),
         FileFormat::Docx => convert_docx(req, stage_path),
+        FileFormat::Md => convert_md(req, stage_path),
+        FileFormat::Html => convert_html(req, stage_path),
+        FileFormat::Csv => convert_delimited(req, b',', stage_path),
+        FileFormat::Tsv => convert_delimited(req, b'\t', stage_path),
+        FileFormat::Json => convert_json(req, stage_path),
+        FileFormat::Epub => convert_epub(req, stage_path),
         _ => Err(format!(
             "Unsupported conversion: {} -> {}",
             req.source_format.display_name(),
@@ -298,7 +307,7 @@ fn convert_txt(req: &ConversionRequest<'_>, stage_path: &Path) -> Result<(), Str
             let img = render_text_to_image(&text)?;
             image_engine::write_image(&img, stage_path, req.target, 0.92, &req.settings.ffmpeg_path)?;
         }
-        FileFormat::Srt | FileFormat::Vtt => {
+        FileFormat::Srt | FileFormat::Vtt | FileFormat::Ass => {
             let cues = subtitle_engine::parse(&text, FileFormat::Txt);
             let out = subtitle_engine::serialize(&cues, req.target);
             fs::write(stage_path, out.as_bytes()).map_err(|e| format!("Failed writing subtitles: {e}"))?;
@@ -330,6 +339,685 @@ fn convert_docx(req: &ConversionRequest<'_>, stage_path: &Path) -> Result<(), St
             write_text_pdf(&joined, stage_path)?;
         }
         _ => return Err(format!("Unsupported DOCX conversion to {}.", req.target.display_name())),
+    }
+    (req.on_progress)(1.0);
+    Ok(())
+}
+
+#[derive(Clone, Copy)]
+enum StyledLineKind {
+    Heading(u8),
+    Body,
+    Bullet,
+    Quote,
+    Code,
+    Blank,
+}
+
+struct StyledLine {
+    kind: StyledLineKind,
+    text: String,
+}
+
+fn write_styled_pdf(styled: &[StyledLine], destination: &Path) -> Result<(), String> {
+    let mut doc = Document::with_version("1.5");
+    let pages_id = doc.new_object_id();
+    let f_regular = doc.add_object(dictionary! {
+        "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica", "Encoding" => "WinAnsiEncoding",
+    });
+    let f_bold = doc.add_object(dictionary! {
+        "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica-Bold", "Encoding" => "WinAnsiEncoding",
+    });
+    let f_mono = doc.add_object(dictionary! {
+        "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Courier", "Encoding" => "WinAnsiEncoding",
+    });
+    let resources_id = doc.add_object(dictionary! {
+        "Font" => dictionary! {
+            "F1" => f_regular,
+            "F2" => f_bold,
+            "F3" => f_mono,
+        }
+    });
+
+    let mut page_contents: Vec<Vec<Operation>> = vec![Vec::new()];
+    let mut y = PAGE_H - MARGIN;
+
+    for entry in styled {
+        let (font_name, font_sz, leading, indent, space_before): (&[u8], f64, f64, f64, f64) =
+            match entry.kind {
+                StyledLineKind::Heading(1) => (b"F2", 18.0, 23.0, 0.0, 8.0),
+                StyledLineKind::Heading(2) => (b"F2", 14.5, 19.0, 0.0, 6.0),
+                StyledLineKind::Heading(_) => (b"F2", 12.0, 16.0, 0.0, 4.0),
+                StyledLineKind::Body => (b"F1", 10.5, 14.5, 0.0, 0.0),
+                StyledLineKind::Bullet => (b"F1", 10.5, 14.5, 14.0, 0.0),
+                StyledLineKind::Quote => (b"F1", 10.5, 14.5, 16.0, 0.0),
+                StyledLineKind::Code => (b"F3", 9.5, 13.0, 12.0, 0.0),
+                StyledLineKind::Blank => (b"F1", 10.5, 8.0, 0.0, 0.0),
+            };
+
+        if matches!(entry.kind, StyledLineKind::Blank) {
+            y -= leading;
+            if y < MARGIN {
+                if page_contents.len() >= 250 {
+                    break;
+                }
+                page_contents.push(Vec::new());
+                y = PAGE_H - MARGIN;
+            }
+            continue;
+        }
+
+        let max_chars = (((PAGE_W - MARGIN * 2.0 - indent) / (font_sz * 0.54)).floor() as usize).max(20);
+        let wrapped = wrap_text_lines(&entry.text, max_chars);
+        y -= space_before;
+
+        for (widx, line) in wrapped.into_iter().enumerate() {
+            if y - font_sz < MARGIN {
+                if page_contents.len() >= 250 {
+                    break;
+                }
+                page_contents.push(Vec::new());
+                y = PAGE_H - MARGIN;
+            }
+            y -= leading;
+            let text_out = if matches!(entry.kind, StyledLineKind::Bullet) && widx == 0 {
+                format!("•  {line}")
+            } else if matches!(entry.kind, StyledLineKind::Quote) {
+                format!("|  {line}")
+            } else {
+                line
+            };
+            let ops = page_contents.last_mut().unwrap();
+            ops.push(Operation::new("BT", vec![]));
+            ops.push(Operation::new("Tf", vec![Object::Name(font_name.to_vec()), (font_sz as f32).into()]));
+            ops.push(Operation::new("Td", vec![((MARGIN + indent) as f32).into(), (y as f32).into()]));
+            ops.push(Operation::new(
+                "Tj",
+                vec![Object::String(encode_winansi(&text_out), lopdf::StringFormat::Literal)],
+            ));
+            ops.push(Operation::new("ET", vec![]));
+        }
+    }
+
+    let mut page_ids = Vec::new();
+    for ops in page_contents {
+        let content = Content { operations: ops };
+        let content_id = doc.add_object(Stream::new(dictionary! {}, content.encode().map_err(|e| e.to_string())?));
+        let page_id = doc.add_object(dictionary! {
+            "Type" => "Page",
+            "Parent" => pages_id,
+            "MediaBox" => vec![0.into(), 0.into(), (PAGE_W as f32).into(), (PAGE_H as f32).into()],
+            "Resources" => resources_id,
+            "Contents" => content_id,
+        });
+        page_ids.push(Object::Reference(page_id));
+    }
+
+    doc.objects.insert(
+        pages_id,
+        Object::Dictionary(dictionary! {
+            "Type" => "Pages",
+            "Count" => page_ids.len() as i64,
+            "Kids" => page_ids,
+        }),
+    );
+    let catalog_id = doc.add_object(dictionary! {
+        "Type" => "Catalog",
+        "Pages" => pages_id,
+    });
+    doc.trailer.set("Root", catalog_id);
+    doc.compress();
+    doc.save(destination).map_err(|e| format!("Failed writing PDF: {e}"))?;
+    Ok(())
+}
+
+fn markdown_to_styled_lines(md: &str) -> (Vec<StyledLine>, String) {
+    let mut styled: Vec<StyledLine> = Vec::new();
+    let mut plain = String::new();
+    let mut cur = String::new();
+    let mut heading: Option<u8> = None;
+    let mut in_list_item = false;
+    let mut in_quote = false;
+
+    let flush = |cur: &mut String, kind: StyledLineKind, styled: &mut Vec<StyledLine>, plain: &mut String| {
+        let trimmed = cur.trim();
+        if !trimmed.is_empty() {
+            if matches!(kind, StyledLineKind::Code) {
+                for line in trimmed.lines() {
+                    styled.push(StyledLine { kind: StyledLineKind::Code, text: line.to_string() });
+                }
+            } else {
+                styled.push(StyledLine { kind, text: trimmed.to_string() });
+            }
+            if !plain.is_empty() {
+                plain.push('\n');
+            }
+            plain.push_str(trimmed);
+            plain.push('\n');
+            styled.push(StyledLine { kind: StyledLineKind::Blank, text: String::new() });
+        }
+        cur.clear();
+    };
+
+    let parser = Parser::new_ext(md, Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH);
+    for event in parser {
+        match event {
+            Event::Start(Tag::Heading { level, .. }) => {
+                heading = Some(match level {
+                    HeadingLevel::H1 => 1,
+                    HeadingLevel::H2 => 2,
+                    _ => 3,
+                });
+            }
+            Event::End(TagEnd::Heading(_)) => {
+                flush(&mut cur, StyledLineKind::Heading(heading.unwrap_or(2)), &mut styled, &mut plain);
+                heading = None;
+            }
+            Event::Start(Tag::Item) => in_list_item = true,
+            Event::End(TagEnd::Item) => {
+                flush(&mut cur, StyledLineKind::Bullet, &mut styled, &mut plain);
+                in_list_item = false;
+            }
+            Event::Start(Tag::BlockQuote(_)) => in_quote = true,
+            Event::End(TagEnd::BlockQuote(_)) => {
+                flush(&mut cur, StyledLineKind::Quote, &mut styled, &mut plain);
+                in_quote = false;
+            }
+            Event::Start(Tag::CodeBlock(_)) => {}
+            Event::End(TagEnd::CodeBlock) => {
+                flush(&mut cur, StyledLineKind::Code, &mut styled, &mut plain);
+            }
+            Event::End(TagEnd::Paragraph) => {
+                let kind = if in_quote {
+                    StyledLineKind::Quote
+                } else if in_list_item {
+                    StyledLineKind::Bullet
+                } else {
+                    StyledLineKind::Body
+                };
+                flush(&mut cur, kind, &mut styled, &mut plain);
+            }
+            Event::Text(t) | Event::Code(t) => cur.push_str(&t),
+            Event::SoftBreak => cur.push(' '),
+            Event::HardBreak => cur.push('\n'),
+            Event::Rule => {
+                styled.push(StyledLine {
+                    kind: StyledLineKind::Body,
+                    text: "----------------------------------------".into(),
+                });
+            }
+            _ => {}
+        }
+    }
+    flush(&mut cur, StyledLineKind::Body, &mut styled, &mut plain);
+    (styled, plain)
+}
+
+fn convert_md(req: &ConversionRequest<'_>, stage_path: &Path) -> Result<(), String> {
+    let md = subtitle_engine::read_text_lossy(req.source)?;
+    let (styled, plain) = markdown_to_styled_lines(&md);
+    match req.target {
+        FileFormat::Html => {
+            let mut body = String::new();
+            let parser = Parser::new_ext(&md, Options::all());
+            pulldown_cmark::html::push_html(&mut body, parser);
+            let title = stripped_base_name(&file_name(req.source));
+            let html = format!(
+                "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n<title>{title}</title>\n<style>body{{font-family:-apple-system,Segoe UI,sans-serif;max-width:740px;margin:40px auto;padding:0 24px;line-height:1.65;color:#181715;background:#faf9f7}}pre,code{{font-family:Cascadia Mono,Consolas,monospace;background:#efede8;border-radius:4px}}pre{{padding:12px 16px;overflow-x:auto}}code{{padding:2px 5px}}blockquote{{border-left:3px solid #f4844e;margin:16px 0;padding:4px 16px;color:#555}}table{{border-collapse:collapse;width:100%}}th,td{{border:1px solid #d6d3cb;padding:6px 10px;text-align:left}}</style>\n</head>\n<body>\n{body}\n</body>\n</html>\n"
+            );
+            fs::write(stage_path, html.as_bytes()).map_err(|e| format!("Failed writing HTML: {e}"))?;
+        }
+        FileFormat::Txt => {
+            fs::write(stage_path, plain.as_bytes()).map_err(|e| format!("Failed writing TXT: {e}"))?;
+        }
+        FileFormat::Pdf => {
+            write_styled_pdf(&styled, stage_path)?;
+        }
+        FileFormat::Docx => {
+            let blocks: Vec<DocxBlock> = plain
+                .lines()
+                .map(|l| DocxBlock::Paragraph(l.to_string()))
+                .collect();
+            write_docx(&blocks, stage_path)?;
+        }
+        _ => return Err(format!("Unsupported Markdown conversion to {}.", req.target.display_name())),
+    }
+    (req.on_progress)(1.0);
+    Ok(())
+}
+
+fn decode_html_entities(s: &str) -> String {
+    s.replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&apos;", "'")
+        .replace("&nbsp;", " ")
+        .replace("&mdash;", "—")
+        .replace("&ndash;", "–")
+}
+
+fn html_to_markdown_and_text(html: &str) -> (String, String) {
+    let mut md = String::new();
+    let mut txt = String::new();
+    let lower = html.to_ascii_lowercase();
+    let bytes = html.as_bytes();
+    let mut i = 0usize;
+    let mut skip_tag: Option<&'static str> = None;
+
+    while i < bytes.len() {
+        if let Some(end_tag) = skip_tag {
+            if let Some(pos) = lower[i..].find(end_tag) {
+                i += pos + end_tag.len();
+                skip_tag = None;
+                continue;
+            } else {
+                break;
+            }
+        }
+        if bytes[i] == b'<' {
+            if let Some(rel_end) = html[i..].find('>') {
+                let raw_tag = html[i + 1..i + rel_end].trim();
+                let tag_lower = raw_tag.to_ascii_lowercase();
+                let name = tag_lower.split_whitespace().next().unwrap_or("");
+                if name == "script" {
+                    skip_tag = Some("</script>");
+                } else if name == "style" {
+                    skip_tag = Some("</style>");
+                } else {
+                    match name {
+                        "h1" => md.push_str("\n# "),
+                        "h2" => md.push_str("\n## "),
+                        "h3" | "h4" => md.push_str("\n### "),
+                        "/h1" | "/h2" | "/h3" | "/h4" | "/h5" | "/h6" | "/p" | "/div" | "/tr" => {
+                            md.push_str("\n\n");
+                            txt.push('\n');
+                        }
+                        "li" => {
+                            md.push_str("\n- ");
+                            txt.push_str("\n• ");
+                        }
+                        "/li" | "br" | "br/" => {
+                            md.push('\n');
+                            txt.push('\n');
+                        }
+                        "strong" | "/strong" | "b" | "/b" => md.push_str("**"),
+                        "em" | "/em" | "i" | "/i" => md.push('*'),
+                        "code" | "/code" => md.push('`'),
+                        "pre" | "/pre" => md.push_str("\n```\n"),
+                        "td" | "th" => txt.push('\t'),
+                        _ => {}
+                    }
+                }
+                i += rel_end + 1;
+                continue;
+            }
+        }
+        let next_lt = html[i..].find('<').map(|p| i + p).unwrap_or(html.len());
+        let chunk = decode_html_entities(&html[i..next_lt]);
+        let collapsed: String = chunk.split_whitespace().collect::<Vec<_>>().join(" ");
+        if !collapsed.is_empty() {
+            md.push_str(&collapsed);
+            md.push(' ');
+            txt.push_str(&collapsed);
+            txt.push(' ');
+        }
+        i = next_lt;
+    }
+
+    let clean_lines = |raw: String| -> String {
+        let mut out = String::new();
+        let mut prev_blank = false;
+        for line in raw.lines() {
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                if !prev_blank && !out.is_empty() {
+                    out.push('\n');
+                    prev_blank = true;
+                }
+            } else {
+                out.push_str(trimmed);
+                out.push('\n');
+                prev_blank = false;
+            }
+        }
+        out
+    };
+
+    (clean_lines(md), clean_lines(txt))
+}
+
+fn convert_html(req: &ConversionRequest<'_>, stage_path: &Path) -> Result<(), String> {
+    let raw = subtitle_engine::read_text_lossy(req.source)?;
+    let (md, txt) = html_to_markdown_and_text(&raw);
+    if txt.trim().is_empty() {
+        return Err("No readable text content found in HTML file.".into());
+    }
+    match req.target {
+        FileFormat::Txt => {
+            fs::write(stage_path, txt.as_bytes()).map_err(|e| format!("Failed writing TXT: {e}"))?;
+        }
+        FileFormat::Md => {
+            fs::write(stage_path, md.as_bytes()).map_err(|e| format!("Failed writing Markdown: {e}"))?;
+        }
+        FileFormat::Pdf => {
+            let (styled, _) = markdown_to_styled_lines(&md);
+            write_styled_pdf(&styled, stage_path)?;
+        }
+        _ => return Err(format!("Unsupported HTML conversion to {}.", req.target.display_name())),
+    }
+    (req.on_progress)(1.0);
+    Ok(())
+}
+
+fn parse_delimited_rows(text: &str, delim: u8) -> Vec<Vec<String>> {
+    let mut rows: Vec<Vec<String>> = Vec::new();
+    let mut row: Vec<String> = Vec::new();
+    let mut field = String::new();
+    let mut in_quotes = false;
+    let chars: Vec<char> = text.chars().collect();
+    let delim_ch = delim as char;
+    let mut i = 0;
+
+    while i < chars.len() {
+        let ch = chars[i];
+        if in_quotes {
+            if ch == '"' {
+                if chars.get(i + 1) == Some(&'"') {
+                    field.push('"');
+                    i += 2;
+                    continue;
+                }
+                in_quotes = false;
+            } else {
+                field.push(ch);
+            }
+        } else if ch == '"' && field.is_empty() {
+            in_quotes = true;
+        } else if ch == delim_ch {
+            row.push(field.trim().to_string());
+            field.clear();
+        } else if ch == '\r' || ch == '\n' {
+            if ch == '\r' && chars.get(i + 1) == Some(&'\n') {
+                i += 1;
+            }
+            row.push(field.trim().to_string());
+            field.clear();
+            if row.iter().any(|c| !c.is_empty()) {
+                rows.push(row);
+            }
+            row = Vec::new();
+        } else {
+            field.push(ch);
+        }
+        i += 1;
+    }
+    if !field.is_empty() || !row.is_empty() {
+        row.push(field.trim().to_string());
+        if row.iter().any(|c| !c.is_empty()) {
+            rows.push(row);
+        }
+    }
+    rows
+}
+
+fn csv_escape_field(field: &str) -> String {
+    if field.contains(',') || field.contains('"') || field.contains('\n') || field.contains('\r') {
+        format!("\"{}\"", field.replace('"', "\"\""))
+    } else {
+        field.to_string()
+    }
+}
+
+fn rows_to_table_pdf(rows: &[Vec<String>], dest: &Path) -> Result<(), String> {
+    let col_count = rows.iter().map(|r| r.len()).max().unwrap_or(1).max(1);
+    let mut widths = vec![4usize; col_count];
+    for r in rows.iter().take(200) {
+        for (i, cell) in r.iter().enumerate() {
+            widths[i] = widths[i].max(cell.chars().count().min(28));
+        }
+    }
+    let sep: String = widths.iter().map(|w| "-".repeat(*w + 2)).collect::<Vec<_>>().join("+");
+    let mut styled = Vec::new();
+    for (idx, r) in rows.iter().take(1500).enumerate() {
+        let mut line = String::new();
+        for c in 0..col_count {
+            if c > 0 {
+                line.push_str(" | ");
+            }
+            let val = r.get(c).map(String::as_str).unwrap_or("");
+            let trunc: String = val.chars().take(widths[c]).collect();
+            line.push_str(&format!("{:<width$}", trunc, width = widths[c]));
+        }
+        styled.push(StyledLine {
+            kind: StyledLineKind::Code,
+            text: line,
+        });
+        if idx == 0 && rows.len() > 1 {
+            styled.push(StyledLine {
+                kind: StyledLineKind::Code,
+                text: sep.clone(),
+            });
+        }
+    }
+    write_styled_pdf(&styled, dest)
+}
+
+fn convert_delimited(req: &ConversionRequest<'_>, delim: u8, stage_path: &Path) -> Result<(), String> {
+    let raw = subtitle_engine::read_text_lossy(req.source)?;
+    let rows = parse_delimited_rows(&raw, delim);
+    if rows.is_empty() {
+        return Err("The spreadsheet/CSV file has no rows.".into());
+    }
+    match req.target {
+        FileFormat::Json => {
+            let val = if rows.len() >= 2 {
+                let headers = &rows[0];
+                let objs: Vec<serde_json::Value> = rows[1..]
+                    .iter()
+                    .map(|r| {
+                        let mut map = serde_json::Map::new();
+                        for (i, h) in headers.iter().enumerate() {
+                            let key = if h.is_empty() { format!("col_{}", i + 1) } else { h.clone() };
+                            let cell = r.get(i).cloned().unwrap_or_default();
+                            map.insert(key, serde_json::Value::String(cell));
+                        }
+                        serde_json::Value::Object(map)
+                    })
+                    .collect();
+                serde_json::Value::Array(objs)
+            } else {
+                serde_json::json!(rows)
+            };
+            let json = serde_json::to_string_pretty(&val).map_err(|e| e.to_string())?;
+            fs::write(stage_path, json.as_bytes()).map_err(|e| format!("Failed writing JSON: {e}"))?;
+        }
+        FileFormat::Tsv => {
+            let out: String = rows
+                .iter()
+                .map(|r| r.iter().map(|c| c.replace(['\t', '\r', '\n'], " ")).collect::<Vec<_>>().join("\t"))
+                .collect::<Vec<_>>()
+                .join("\n")
+                + "\n";
+            fs::write(stage_path, out.as_bytes()).map_err(|e| format!("Failed writing TSV: {e}"))?;
+        }
+        FileFormat::Csv => {
+            let out: String = rows
+                .iter()
+                .map(|r| r.iter().map(|c| csv_escape_field(c)).collect::<Vec<_>>().join(","))
+                .collect::<Vec<_>>()
+                .join("\n")
+                + "\n";
+            fs::write(stage_path, out.as_bytes()).map_err(|e| format!("Failed writing CSV: {e}"))?;
+        }
+        FileFormat::Txt => {
+            let out: String = rows.iter().map(|r| r.join(" | ")).collect::<Vec<_>>().join("\n") + "\n";
+            fs::write(stage_path, out.as_bytes()).map_err(|e| format!("Failed writing TXT: {e}"))?;
+        }
+        FileFormat::Pdf => rows_to_table_pdf(&rows, stage_path)?,
+        _ => return Err(format!("Unsupported conversion to {}.", req.target.display_name())),
+    }
+    (req.on_progress)(1.0);
+    Ok(())
+}
+
+fn convert_json(req: &ConversionRequest<'_>, stage_path: &Path) -> Result<(), String> {
+    let raw = subtitle_engine::read_text_lossy(req.source)?;
+    let parsed: serde_json::Value = serde_json::from_str(&raw).map_err(|e| format!("Invalid JSON: {e}"))?;
+    match req.target {
+        FileFormat::Csv => {
+            let arr = parsed
+                .as_array()
+                .ok_or_else(|| "JSON -> CSV requires a top-level JSON array of objects.".to_string())?;
+            let mut headers: Vec<String> = Vec::new();
+            for item in arr {
+                if let Some(obj) = item.as_object() {
+                    for k in obj.keys() {
+                        if !headers.contains(k) {
+                            headers.push(k.clone());
+                        }
+                    }
+                }
+            }
+            if headers.is_empty() {
+                return Err("No object fields found in JSON array.".into());
+            }
+            let mut out = headers.iter().map(|h| csv_escape_field(h)).collect::<Vec<_>>().join(",");
+            out.push('\n');
+            for item in arr {
+                let row = headers
+                    .iter()
+                    .map(|h| {
+                        let v = item.get(h).map(|x| match x {
+                            serde_json::Value::Null => String::new(),
+                            serde_json::Value::String(s) => s.clone(),
+                            other => other.to_string(),
+                        }).unwrap_or_default();
+                        csv_escape_field(&v)
+                    })
+                    .collect::<Vec<_>>()
+                    .join(",");
+                out.push_str(&row);
+                out.push('\n');
+            }
+            fs::write(stage_path, out.as_bytes()).map_err(|e| format!("Failed writing CSV: {e}"))?;
+        }
+        FileFormat::Txt => {
+            let pretty = serde_json::to_string_pretty(&parsed).map_err(|e| e.to_string())?;
+            fs::write(stage_path, pretty.as_bytes()).map_err(|e| format!("Failed writing TXT: {e}"))?;
+        }
+        FileFormat::Pdf => {
+            let pretty = serde_json::to_string_pretty(&parsed).map_err(|e| e.to_string())?;
+            write_text_pdf(&pretty, stage_path)?;
+        }
+        _ => return Err(format!("Unsupported JSON conversion to {}.", req.target.display_name())),
+    }
+    (req.on_progress)(1.0);
+    Ok(())
+}
+
+fn read_zip_string(archive: &mut zip::ZipArchive<File>, name: &str) -> Option<String> {
+    let mut entry = archive.by_name(name).ok()?;
+    let mut s = String::new();
+    entry.read_to_string(&mut s).ok()?;
+    Some(s)
+}
+
+fn parse_xml_attr<'a>(tag_chunk: &'a str, attr: &str) -> Option<String> {
+    for quote in ['"', '\''] {
+        let needle = format!("{attr}={quote}");
+        if let Some(pos) = tag_chunk.find(&needle) {
+            let rest = &tag_chunk[pos + needle.len()..];
+            if let Some(end) = rest.find(quote) {
+                return Some(rest[..end].to_string());
+            }
+        }
+    }
+    None
+}
+
+fn convert_epub(req: &ConversionRequest<'_>, stage_path: &Path) -> Result<(), String> {
+    let file = File::open(req.source).map_err(|e| format!("Could not open EPUB: {e}"))?;
+    let mut archive = zip::ZipArchive::new(file).map_err(|e| format!("Invalid EPUB archive: {e}"))?;
+
+    let mut chapter_paths: Vec<String> = Vec::new();
+    if let Some(container_xml) = read_zip_string(&mut archive, "META-INF/container.xml") {
+        let opf_path = container_xml
+            .split('<')
+            .find(|t| t.trim_start().starts_with("rootfile"))
+            .and_then(|t| parse_xml_attr(t, "full-path"));
+        if let Some(opf_path) = opf_path {
+            if let Some(opf_xml) = read_zip_string(&mut archive, &opf_path) {
+                let opf_dir = opf_path.rsplit_once('/').map(|(d, _)| format!("{d}/")).unwrap_or_default();
+                let mut manifest: HashMap<String, String> = HashMap::new();
+                for tag in opf_xml.split('<') {
+                    let t = tag.trim_start();
+                    if t.starts_with("item ") || t.starts_with("item\n") || t.starts_with("item\t") {
+                        if let (Some(id), Some(href)) = (parse_xml_attr(t, "id"), parse_xml_attr(t, "href")) {
+                            manifest.insert(id, format!("{opf_dir}{href}"));
+                        }
+                    } else if t.starts_with("itemref ") || t.starts_with("itemref\n") {
+                        if let Some(idref) = parse_xml_attr(t, "idref") {
+                            if let Some(p) = manifest.get(&idref) {
+                                chapter_paths.push(p.clone());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if chapter_paths.is_empty() {
+        let mut fallback = Vec::new();
+        for i in 0..archive.len() {
+            if let Ok(entry) = archive.by_index(i) {
+                if let Ok(raw_name) = entry.name() {
+                    let n = raw_name.to_string();
+                    let nl = n.to_ascii_lowercase();
+                    if (nl.ends_with(".xhtml") || nl.ends_with(".html") || nl.ends_with(".htm"))
+                        && !nl.contains("nav.")
+                    {
+                        fallback.push(n);
+                    }
+                }
+            }
+        }
+        fallback.sort();
+        chapter_paths = fallback;
+    }
+
+    let mut all_md = String::new();
+    let mut all_txt = String::new();
+    for (idx, cp) in chapter_paths.iter().enumerate() {
+        if let Some(html) = read_zip_string(&mut archive, cp) {
+            let (md, txt) = html_to_markdown_and_text(&html);
+            if !txt.trim().is_empty() {
+                if !all_txt.is_empty() {
+                    all_txt.push_str("\n\n");
+                    all_md.push_str("\n\n");
+                }
+                all_txt.push_str(&txt);
+                all_md.push_str(&md);
+            }
+        }
+        (req.on_progress)((idx + 1) as f64 / chapter_paths.len().max(1) as f64 * 0.65);
+    }
+
+    if all_txt.trim().is_empty() {
+        return Err("No readable chapters found inside EPUB.".into());
+    }
+
+    match req.target {
+        FileFormat::Txt => {
+            fs::write(stage_path, all_txt.as_bytes()).map_err(|e| format!("Failed writing TXT: {e}"))?;
+        }
+        FileFormat::Pdf => {
+            let (styled, _) = markdown_to_styled_lines(&all_md);
+            write_styled_pdf(&styled, stage_path)?;
+        }
+        _ => return Err(format!("Unsupported EPUB conversion to {}.", req.target.display_name())),
     }
     (req.on_progress)(1.0);
     Ok(())
