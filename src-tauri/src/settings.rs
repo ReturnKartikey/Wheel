@@ -100,14 +100,6 @@ pub enum WheelStyle {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
-pub enum WindowBackdrop {
-    #[default]
-    Mica,
-    Solid,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "camelCase")]
 pub enum HardwareAccel {
     #[default]
     Auto,
@@ -208,6 +200,7 @@ pub struct AppSettings {
     pub custom_output_dir: String,
     pub reveal_in_explorer: bool,
     pub delete_original_after_conversion: bool,
+    pub show_progress_island: bool,
     pub notch_surface: NotchSurface,
     pub progress_style: ProgressStyle,
     pub ffmpeg_path: String,
@@ -218,12 +211,16 @@ pub struct AppSettings {
     pub update_channel: UpdateChannel,
     pub enable_drag_wheels: bool,
     pub drag_hotkeys: DragHotkeys,
+    pub hidden_wheel_formats: Vec<String>,
+    pub hidden_wheel_tools: Vec<String>,
+    pub hidden_wheel_actions: Vec<String>,
     pub jpeg_quality: f64,
     pub appearance_mode: AppearanceMode,
+    pub sync_windows_accent: bool,
     pub wheel_style: WheelStyle,
+    pub wheel_size: u32,
     pub show_wheel_hints: bool,
     pub reduce_motion: bool,
-    pub window_backdrop: WindowBackdrop,
     pub preserve_metadata: bool,
     pub pdf_compression_dpi: u32,
     pub hw_accel: HardwareAccel,
@@ -239,6 +236,7 @@ impl Default for AppSettings {
             custom_output_dir: String::new(),
             reveal_in_explorer: true,
             delete_original_after_conversion: false,
+            show_progress_island: true,
             notch_surface: NotchSurface::Black,
             progress_style: ProgressStyle::Pill,
             ffmpeg_path: String::new(),
@@ -249,12 +247,16 @@ impl Default for AppSettings {
             update_channel: UpdateChannel::Stable,
             enable_drag_wheels: true,
             drag_hotkeys: DragHotkeys::default(),
+            hidden_wheel_formats: Vec::new(),
+            hidden_wheel_tools: Vec::new(),
+            hidden_wheel_actions: Vec::new(),
             jpeg_quality: 0.90,
             appearance_mode: AppearanceMode::System,
+            sync_windows_accent: false,
             wheel_style: WheelStyle::PrecisionDial,
+            wheel_size: 380,
             show_wheel_hints: true,
             reduce_motion: false,
-            window_backdrop: WindowBackdrop::Mica,
             preserve_metadata: false,
             pdf_compression_dpi: 150,
             hw_accel: HardwareAccel::Auto,
@@ -274,28 +276,114 @@ impl AppSettings {
         Self::config_dir().join("settings.json")
     }
 
+    pub fn config_backup_path() -> PathBuf {
+        Self::config_dir().join("settings.json.bak")
+    }
+
     pub fn first_launch_marker() -> PathBuf {
         Self::config_dir().join(".has_launched")
     }
 
+    pub fn normalize(&mut self) {
+        self.jpeg_quality = self.jpeg_quality.clamp(0.3, 1.0);
+        self.wheel_size = self.wheel_size.clamp(280, 560);
+    }
+
     pub fn load() -> Self {
-        let path = Self::config_path();
-        if let Ok(raw) = fs::read_to_string(&path) {
-            if let Ok(mut parsed) = serde_json::from_str::<AppSettings>(&raw) {
-                parsed.jpeg_quality = parsed.jpeg_quality.clamp(0.3, 1.0);
-                return parsed;
+        for path in [Self::config_path(), Self::config_backup_path()] {
+            if let Ok(raw) = fs::read_to_string(&path) {
+                if let Ok(mut parsed) = serde_json::from_str::<AppSettings>(&raw) {
+                    parsed.normalize();
+                    return parsed;
+                }
             }
         }
         Self::default()
     }
 
     pub fn save(&self) -> Result<(), String> {
+        use std::io::Write;
         let dir = Self::config_dir();
         fs::create_dir_all(&dir).map_err(|e| format!("Failed creating config dir: {e}"))?;
-        let json = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
-        fs::write(Self::config_path(), json).map_err(|e| format!("Failed saving settings: {e}"))?;
+        let mut normalized = self.clone();
+        normalized.normalize();
+        let json = serde_json::to_string_pretty(&normalized).map_err(|e| e.to_string())?;
+
+        let main_path = Self::config_path();
+        let tmp_path = dir.join("settings.json.tmp");
+        let bak_path = Self::config_backup_path();
+
+        let mut file = fs::File::create(&tmp_path).map_err(|e| format!("Failed writing temp settings: {e}"))?;
+        file.write_all(json.as_bytes()).map_err(|e| format!("Failed writing temp settings: {e}"))?;
+        let _ = file.sync_all();
+        drop(file);
+
+        if main_path.exists() {
+            let _ = fs::copy(&main_path, &bak_path);
+        }
+        fs::rename(&tmp_path, &main_path).or_else(|_| {
+            // Fallback if another process transiently held a handle on settings.json
+            fs::write(&main_path, json.as_bytes()).map_err(|e| format!("Failed saving settings: {e}"))?;
+            let _ = fs::remove_file(&tmp_path);
+            Ok::<(), String>(())
+        })?;
         Ok(())
     }
+}
+
+#[cfg(windows)]
+pub fn get_windows_accent_hex() -> Option<String> {
+    use windows::core::w;
+    use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
+
+    unsafe {
+        let mut val: u32 = 0;
+        let mut size = std::mem::size_of::<u32>() as u32;
+        if RegGetValueW(
+            HKEY_CURRENT_USER,
+            w!(r"Software\Microsoft\Windows\DWM"),
+            w!("AccentColor"),
+            RRF_RT_REG_DWORD,
+            None,
+            Some(&mut val as *mut u32 as *mut std::ffi::c_void),
+            Some(&mut size),
+        )
+        .is_ok()
+            && val != 0
+        {
+            // Registry AccentColor is 0xAABBGGRR
+            let r = (val & 0xFF) as u8;
+            let g = ((val >> 8) & 0xFF) as u8;
+            let b = ((val >> 16) & 0xFF) as u8;
+            return Some(format!("#{r:02x}{g:02x}{b:02x}"));
+        }
+
+        size = std::mem::size_of::<u32>() as u32;
+        if RegGetValueW(
+            HKEY_CURRENT_USER,
+            w!(r"Software\Microsoft\Windows\DWM"),
+            w!("ColorizationColor"),
+            RRF_RT_REG_DWORD,
+            None,
+            Some(&mut val as *mut u32 as *mut std::ffi::c_void),
+            Some(&mut size),
+        )
+        .is_ok()
+            && val != 0
+        {
+            // ColorizationColor is 0xAARRGGBB
+            let r = ((val >> 16) & 0xFF) as u8;
+            let g = ((val >> 8) & 0xFF) as u8;
+            let b = (val & 0xFF) as u8;
+            return Some(format!("#{r:02x}{g:02x}{b:02x}"));
+        }
+    }
+    None
+}
+
+#[cfg(not(windows))]
+pub fn get_windows_accent_hex() -> Option<String> {
+    None
 }
 
 pub fn user_downloads_dir() -> PathBuf {

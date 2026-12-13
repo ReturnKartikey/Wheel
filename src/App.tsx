@@ -8,6 +8,7 @@ import { ProgressIslandWindow } from "./components/ProgressIsland";
 import { SettingsWindow } from "./components/SettingsWindow";
 import { WheelOverlayWindow } from "./components/WheelOverlayWindow";
 import { ToolRoot } from "./components/tools/ToolRoot";
+import { syncThemeAndAccent } from "./utils/accent";
 
 function resolveSettingsTab(raw: string | null): SettingsTab {
   if (raw === "appearance" || raw === "conversion" || raw === "about") return raw;
@@ -27,16 +28,12 @@ export function App() {
   }, [windowKind]);
 
   useEffect(() => {
-    const syncAttrs = (s: AppSettings) => {
-      document.documentElement.setAttribute("data-theme", s.appearanceMode);
-      document.documentElement.setAttribute("data-reduce-motion", s.reduceMotion ? "true" : "false");
-      document.documentElement.setAttribute("data-backdrop", s.windowBackdrop ?? "mica");
-    };
-
-    invoke<AppSettings>("get_settings").then(syncAttrs).catch(() => {});
+    invoke<AppSettings>("get_settings")
+      .then((s) => void syncThemeAndAccent(s))
+      .catch(() => {});
 
     const unlisten = listen<AppSettings>("settings:updated", (e) => {
-      syncAttrs(e.payload);
+      void syncThemeAndAccent(e.payload);
     });
     return () => {
       unlisten.then((fn) => fn());

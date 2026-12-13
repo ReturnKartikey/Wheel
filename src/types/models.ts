@@ -7,7 +7,6 @@ export type ProgressStyle = "card" | "pill";
 export type NotchSurface = "black" | "glass";
 export type UpdateChannel = "stable" | "beta";
 export type WheelStyle = "precisionDial" | "roundedPetals";
-export type WindowBackdrop = "mica" | "solid";
 export type HardwareAccel = "auto" | "cpu" | "nvenc" | "qsv" | "amf";
 
 export interface DragKeyBinding {
@@ -48,6 +47,7 @@ export interface AppSettings {
   customOutputDir: string;
   revealInExplorer: boolean;
   deleteOriginalAfterConversion: boolean;
+  showProgressIsland?: boolean;
   notchSurface: NotchSurface;
   progressStyle: ProgressStyle;
   ffmpegPath: string;
@@ -58,12 +58,16 @@ export interface AppSettings {
   updateChannel?: UpdateChannel;
   enableDragWheels: boolean;
   dragHotkeys: DragHotkeys;
+  hiddenWheelFormats?: string[];
+  hiddenWheelTools?: string[];
+  hiddenWheelActions?: string[];
   jpegQuality: number;
   appearanceMode: AppearanceMode;
+  syncWindowsAccent?: boolean;
   wheelStyle?: WheelStyle;
+  wheelSize?: number;
   showWheelHints?: boolean;
   reduceMotion?: boolean;
-  windowBackdrop?: WindowBackdrop;
   preserveMetadata?: boolean;
   pdfCompressionDpi?: number;
   hwAccel?: HardwareAccel;
@@ -143,6 +147,7 @@ export interface WheelPresentationPayload {
   emptyDetail: string;
   centerX: number;
   centerY: number;
+  wheelSize: number;
 }
 
 export interface ToolSessionPayload {
