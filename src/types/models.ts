@@ -57,6 +57,8 @@ export interface AppSettings {
   autoCheckUpdates: boolean;
   updateChannel?: UpdateChannel;
   enableDragWheels: boolean;
+  explorerContextMenu?: boolean;
+  wheelHoverSound?: boolean;
   dragHotkeys: DragHotkeys;
   hiddenWheelFormats?: string[];
   hiddenWheelTools?: string[];
