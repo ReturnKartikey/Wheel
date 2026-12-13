@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { AppSettings, WheelPresentationPayload } from "../types/models";
 import { GlassWheel } from "./GlassWheel";
 
@@ -10,7 +10,32 @@ export function WheelOverlayWindow() {
     wheelStyle: NonNullable<AppSettings["wheelStyle"]>;
     showWheelHints: boolean;
     wheelSize: number;
-  }>({ wheelStyle: "precisionDial", showWheelHints: true, wheelSize: 380 });
+    wheelHoverSound: boolean;
+  }>({
+    wheelStyle: "precisionDial",
+    showWheelHints: true,
+    wheelSize: 380,
+    wheelHoverSound: false,
+  });
+
+  const hoverAudioRef = useRef<HTMLAudioElement | null>(null);
+  const lastSoundIndexRef = useRef<number | null>(null);
+
+  const playHoverTick = () => {
+    try {
+      if (!hoverAudioRef.current) {
+        const audio = new Audio("/wheel-hover.mp3");
+        audio.preload = "auto";
+        audio.volume = 0.65;
+        hoverAudioRef.current = audio;
+      }
+      const audio = hoverAudioRef.current;
+      audio.currentTime = 0;
+      void audio.play().catch(() => {});
+    } catch {
+      // Ignore audio playback errors
+    }
+  };
 
   useEffect(() => {
     invoke<WheelPresentationPayload>("cmd_wheel_get_state")
@@ -22,6 +47,7 @@ export function WheelOverlayWindow() {
           wheelStyle: s.wheelStyle ?? "precisionDial",
           showWheelHints: s.showWheelHints ?? true,
           wheelSize: s.wheelSize ?? 380,
+          wheelHoverSound: s.wheelHoverSound ?? false,
         })
       )
       .catch(() => {});
@@ -33,6 +59,7 @@ export function WheelOverlayWindow() {
         wheelStyle: e.payload.wheelStyle ?? "precisionDial",
         showWheelHints: e.payload.showWheelHints ?? true,
         wheelSize: e.payload.wheelSize ?? 380,
+        wheelHoverSound: e.payload.wheelHoverSound ?? false,
       });
     });
     return () => {
@@ -40,6 +67,18 @@ export function WheelOverlayWindow() {
       unlistenSettings.then((fn) => fn());
     };
   }, []);
+
+  useEffect(() => {
+    if (!state?.visible) {
+      lastSoundIndexRef.current = null;
+      return;
+    }
+    const idx = state.highlighted;
+    if (wheelSettings.wheelHoverSound && idx !== null && idx !== lastSoundIndexRef.current) {
+      playHoverTick();
+    }
+    lastSoundIndexRef.current = idx;
+  }, [state?.visible, state?.highlighted, wheelSettings.wheelHoverSound]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
