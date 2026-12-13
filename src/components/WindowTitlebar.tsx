@@ -69,7 +69,7 @@ export function WindowTitlebar({
   };
 
   return (
-    <header className="h-[56px] shrink-0 flex items-center justify-between border-b border-[var(--ot-border-subtle)] bg-[var(--ot-sidebar)] select-none">
+    <header className="h-[56px] shrink-0 flex items-center justify-between bg-[var(--ot-sidebar)] select-none">
       {/* Left: Brand Icon + Title + Optional Subtitle */}
       <div
         data-tauri-drag-region
