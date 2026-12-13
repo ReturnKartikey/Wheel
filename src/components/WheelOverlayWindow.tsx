@@ -9,7 +9,8 @@ export function WheelOverlayWindow() {
   const [wheelSettings, setWheelSettings] = useState<{
     wheelStyle: NonNullable<AppSettings["wheelStyle"]>;
     showWheelHints: boolean;
-  }>({ wheelStyle: "precisionDial", showWheelHints: true });
+    wheelSize: number;
+  }>({ wheelStyle: "precisionDial", showWheelHints: true, wheelSize: 380 });
 
   useEffect(() => {
     invoke<WheelPresentationPayload>("cmd_wheel_get_state")
@@ -20,6 +21,7 @@ export function WheelOverlayWindow() {
         setWheelSettings({
           wheelStyle: s.wheelStyle ?? "precisionDial",
           showWheelHints: s.showWheelHints ?? true,
+          wheelSize: s.wheelSize ?? 380,
         })
       )
       .catch(() => {});
@@ -30,6 +32,7 @@ export function WheelOverlayWindow() {
       setWheelSettings({
         wheelStyle: e.payload.wheelStyle ?? "precisionDial",
         showWheelHints: e.payload.showWheelHints ?? true,
+        wheelSize: e.payload.wheelSize ?? 380,
       });
     });
     return () => {
@@ -48,9 +51,11 @@ export function WheelOverlayWindow() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  if (!state || !state.visible) {
-    return <div className="w-screen h-screen bg-transparent" />;
+  if (!state || !state.visible || state.items.length === 0) {
+    return null;
   }
+
+  const activeSize = state.wheelSize || wheelSettings.wheelSize || 380;
 
   return (
     <div
@@ -67,7 +72,7 @@ export function WheelOverlayWindow() {
         emptyMessage={state.emptyMessage}
         emptyDetail={state.emptyDetail}
         interactive={state.interactive}
-        size={380}
+        size={activeSize}
         wheelStyle={wheelSettings.wheelStyle}
         showHubHints={wheelSettings.showWheelHints}
         onHover={(index) => {

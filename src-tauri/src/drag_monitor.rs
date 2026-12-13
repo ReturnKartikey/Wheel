@@ -14,16 +14,17 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 
-pub const WHEEL_SIZE: f64 = 380.0;
-pub const INNER_RADIUS: f64 = 64.0;
-pub const OUTER_RADIUS: f64 = 150.0;
+pub const DEFAULT_WHEEL_SIZE: f64 = 380.0;
 
-pub fn wedge_index_at(dx: f64, dy: f64, count: usize) -> Option<usize> {
+pub fn wedge_index_at_size(dx: f64, dy: f64, count: usize, wheel_size: f64) -> Option<usize> {
     if count == 0 {
         return None;
     }
+    let ratio = (wheel_size / DEFAULT_WHEEL_SIZE).max(0.5);
+    let inner_r = 64.0 * ratio;
+    let outer_r = 150.0 * ratio;
     let dist = (dx * dx + dy * dy).sqrt();
-    if dist < INNER_RADIUS || dist > OUTER_RADIUS + 26.0 {
+    if dist < inner_r || dist > outer_r + 26.0 * ratio {
         return None;
     }
     let slice = 2.0 * PI / (count as f64);
@@ -63,6 +64,7 @@ struct WheelState {
     window_phys_x: i32,
     window_phys_y: i32,
     window_scale: f64,
+    wheel_size: f64,
     presented_at: Instant,
 }
 
@@ -82,11 +84,12 @@ impl WheelController {
                 highlighted: None,
                 empty_message: "No conversions available".into(),
                 empty_detail: String::new(),
-                center_x: 190.0,
-                center_y: 190.0,
+                center_x: DEFAULT_WHEEL_SIZE * 0.5,
+                center_y: DEFAULT_WHEEL_SIZE * 0.5,
                 window_phys_x: 0,
                 window_phys_y: 0,
                 window_scale: 1.0,
+                wheel_size: DEFAULT_WHEEL_SIZE,
                 presented_at: Instant::now(),
             })),
         }
@@ -115,6 +118,7 @@ impl WheelController {
             empty_detail: s.empty_detail.clone(),
             center_x: s.center_x,
             center_y: s.center_y,
+            wheel_size: s.wheel_size.round() as u32,
         }
     }
 
@@ -154,8 +158,10 @@ impl WheelController {
         actions_mode: bool,
         interactive: bool,
     ) {
-        let (wx, wy, scale) = clamp_wheel_origin_physical(&self.app, phys_x, phys_y);
-        {
+        let cfg = self.settings.read().unwrap().clone();
+        let wheel_size = cfg.wheel_size.clamp(280, 560) as f64;
+        let (wx, wy, scale) = clamp_wheel_origin_physical(&self.app, phys_x, phys_y, wheel_size);
+        let empty = {
             let mut s = self.state.lock().unwrap();
             s.visible = true;
             s.interactive = interactive;
@@ -166,18 +172,33 @@ impl WheelController {
             s.window_phys_x = wx;
             s.window_phys_y = wy;
             s.window_scale = scale;
-            s.center_x = WHEEL_SIZE * 0.5;
-            s.center_y = WHEEL_SIZE * 0.5;
+            s.wheel_size = wheel_size;
+            s.center_x = wheel_size * 0.5;
+            s.center_y = wheel_size * 0.5;
             s.presented_at = Instant::now();
-            rebuild_items(&mut s);
+            rebuild_items(&mut s, &cfg);
+            if s.items.is_empty() && !s.files.is_empty() {
+                s.visible = false;
+                true
+            } else {
+                false
+            }
+        };
+
+        if empty {
+            if let Some(win) = self.app.get_webview_window("wheel") {
+                let _ = win.hide();
+            }
+            self.emit();
+            return;
         }
 
         if let Some(win) = self.app.get_webview_window("wheel") {
-            let wheel_phys = (WHEEL_SIZE * scale).round().max(1.0) as u32;
+            let wheel_phys = (wheel_size * scale).round().max(1.0) as u32;
             let _ = win.set_position(tauri::Position::Physical(tauri::PhysicalPosition::new(wx, wy)));
             let _ = win.set_size(tauri::Size::Physical(tauri::PhysicalSize::new(wheel_phys, wheel_phys)));
             #[cfg(windows)]
-            configure_wheel_win32(&win, !interactive, scale);
+            configure_wheel_win32(&win, !interactive, scale, wheel_size);
             let _ = win.show();
             if interactive {
                 let _ = win.set_focus();
@@ -188,7 +209,8 @@ impl WheelController {
     }
 
     pub fn update_modes(&self, advanced: bool, actions_mode: bool) {
-        let changed = {
+        let cfg = self.settings.read().unwrap().clone();
+        let (changed, should_hide) = {
             let mut s = self.state.lock().unwrap();
             if !s.visible || s.interactive {
                 return;
@@ -196,12 +218,21 @@ impl WheelController {
             if s.advanced != advanced || s.actions_mode != actions_mode {
                 s.advanced = advanced;
                 s.actions_mode = actions_mode;
-                rebuild_items(&mut s);
-                true
+                rebuild_items(&mut s, &cfg);
+                let hide = s.items.is_empty() && !s.files.is_empty();
+                if hide {
+                    s.visible = false;
+                }
+                (true, hide)
             } else {
-                false
+                (false, false)
             }
         };
+        if should_hide {
+            if let Some(win) = self.app.get_webview_window("wheel") {
+                let _ = win.hide();
+            }
+        }
         if changed {
             self.emit();
         }
@@ -217,13 +248,14 @@ impl WheelController {
         if clean.is_empty() {
             return;
         }
+        let cfg = self.settings.read().unwrap().clone();
         let changed = {
             let mut s = self.state.lock().unwrap();
             if !s.visible || s.files == clean {
                 false
             } else {
                 s.files = clean;
-                rebuild_items(&mut s);
+                rebuild_items(&mut s, &cfg);
                 true
             }
         };
@@ -238,7 +270,7 @@ impl WheelController {
             if !s.visible {
                 return;
             }
-            let half_phys = WHEEL_SIZE * 0.5 * s.window_scale;
+            let half_phys = s.wheel_size * 0.5 * s.window_scale;
             (
                 (cur_x as f64 - (s.window_phys_x as f64 + half_phys)) / s.window_scale,
                 (cur_y as f64 - (s.window_phys_y as f64 + half_phys)) / s.window_scale,
@@ -261,7 +293,7 @@ impl WheelController {
             if !s.visible {
                 return;
             }
-            let next = wedge_index_at(dx, dy, s.items.len());
+            let next = wedge_index_at_size(dx, dy, s.items.len(), s.wheel_size);
             if next != s.highlighted {
                 s.highlighted = next;
                 let lbl = next.and_then(|i| s.items.get(i).map(|it| it.label.clone()));
@@ -419,7 +451,7 @@ fn default_hub_title(s: &WheelState) -> String {
     }
 }
 
-fn rebuild_items(s: &mut WheelState) {
+fn rebuild_items(s: &mut WheelState, cfg: &AppSettings) {
     let count = s.files.len();
     if count == 0 {
         s.items.clear();
@@ -443,9 +475,10 @@ fn rebuild_items(s: &mut WheelState) {
         s.items = FileActionId::ALL
             .iter()
             .copied()
+            .filter(|a| !cfg.hidden_wheel_actions.iter().any(|h| h == a.key()))
             .map(RadialItem::from_file_action)
             .collect();
-        s.empty_message = "No file actions".into();
+        s.empty_message = "No file actions enabled".into();
         return;
     }
 
@@ -463,26 +496,29 @@ fn rebuild_items(s: &mut WheelState) {
     if s.advanced {
         s.items = ToolID::available_for(&formats)
             .into_iter()
+            .filter(|t| !cfg.hidden_wheel_tools.iter().any(|h| h == t.key()))
             .map(RadialItem::from_tool)
             .collect();
-        s.empty_message = "No tools for this selection".into();
+        s.empty_message = "No tools enabled for this selection".into();
     } else {
         let mut items = Vec::new();
         if formats.iter().all(|f| *f == FileFormat::Pdf) {
             for t in [ToolID::AnnotatePDF, ToolID::MergePDF, ToolID::OrganizePDF, ToolID::SplitPDF] {
-                if t.applies_to(&formats) {
+                if t.applies_to(&formats) && !cfg.hidden_wheel_tools.iter().any(|h| h == t.key()) {
                     items.push(RadialItem::from_tool(t));
                 }
             }
         }
         for target in ConversionMatrix::common_targets(&formats) {
-            items.push(RadialItem::from_format(target));
+            if !cfg.hidden_wheel_formats.iter().any(|h| h == target.key()) {
+                items.push(RadialItem::from_format(target));
+            }
         }
         s.items = items;
         s.empty_message = if count > 1 {
             "No shared conversion for these files".into()
         } else {
-            "No conversions available".into()
+            "No conversions enabled or available".into()
         };
     }
 }
@@ -505,7 +541,7 @@ fn cursor_physical_pos(app: &AppHandle) -> (i32, i32) {
     (400, 400)
 }
 
-fn clamp_wheel_origin_physical(app: &AppHandle, cx: i32, cy: i32) -> (i32, i32, f64) {
+fn clamp_wheel_origin_physical(app: &AppHandle, cx: i32, cy: i32, wheel_size: f64) -> (i32, i32, f64) {
     if let Ok(monitors) = app.available_monitors() {
         for mon in &monitors {
             let pos = mon.position();
@@ -514,7 +550,7 @@ fn clamp_wheel_origin_physical(app: &AppHandle, cx: i32, cy: i32) -> (i32, i32, 
             let max_y = pos.y + size.height as i32;
             if cx >= pos.x && cy >= pos.y && cx < max_x && cy < max_y {
                 let scale = mon.scale_factor().max(0.5);
-                let wheel_phys = (WHEEL_SIZE * scale).round() as i32;
+                let wheel_phys = (wheel_size * scale).round() as i32;
                 let pad = (8.0 * scale).round() as i32;
                 let half = wheel_phys / 2;
                 let bound_max_x = (max_x - wheel_phys - pad).max(pos.x + pad);
@@ -532,7 +568,7 @@ fn clamp_wheel_origin_physical(app: &AppHandle, cx: i32, cy: i32) -> (i32, i32, 
             let scale = mon.scale_factor().max(0.5);
             let pos = mon.position();
             let size = mon.size();
-            let wheel_phys = (WHEEL_SIZE * scale).round() as i32;
+            let wheel_phys = (wheel_size * scale).round() as i32;
             let pad = (8.0 * scale).round() as i32;
             let half = wheel_phys / 2;
             let max_x = (pos.x + size.width as i32 - wheel_phys - pad).max(pos.x + pad);
@@ -544,12 +580,12 @@ fn clamp_wheel_origin_physical(app: &AppHandle, cx: i32, cy: i32) -> (i32, i32, 
             );
         }
     }
-    let half = (WHEEL_SIZE * 0.5).round() as i32;
+    let half = (wheel_size * 0.5).round() as i32;
     (cx - half, cy - half, 1.0)
 }
 
 #[cfg(windows)]
-fn configure_wheel_win32(win: &tauri::WebviewWindow, hollow_center: bool, scale: f64) {
+fn configure_wheel_win32(win: &tauri::WebviewWindow, hollow_center: bool, scale: f64, wheel_size: f64) {
     use windows::Win32::Foundation::HWND;
     use windows::Win32::Graphics::Gdi::{CombineRgn, CreateEllipticRgn, DeleteObject, SetWindowRgn, RGN_DIFF};
     use windows::Win32::UI::WindowsAndMessaging::{
@@ -558,10 +594,11 @@ fn configure_wheel_win32(win: &tauri::WebviewWindow, hollow_center: bool, scale:
 
     let Ok(raw_hwnd) = win.hwnd() else { return };
     let hwnd = HWND(raw_hwnd.0);
-    let w = (WHEEL_SIZE * scale).round() as i32;
+    let ratio = (wheel_size / DEFAULT_WHEEL_SIZE).max(0.5);
+    let w = (wheel_size * scale).round() as i32;
     let cx = w / 2;
-    let outer_r = (188.0 * scale).round() as i32;
-    let inner_r = (58.0 * scale).round() as i32;
+    let outer_r = (188.0 * ratio * scale).round() as i32;
+    let inner_r = (58.0 * ratio * scale).round() as i32;
 
     unsafe {
         let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);

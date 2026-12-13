@@ -239,11 +239,11 @@ export function GlassWheel({
               <stop offset="42%" stopColor="rgba(255, 255, 255, 0.06)" />
               <stop offset="100%" stopColor="rgba(255, 255, 255, 0.00)" />
             </linearGradient>
-            {/* Liquid Vermilion Glass active wedge */}
+            {/* Liquid Accent Glass active wedge */}
             <linearGradient id={activeGradId} x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="rgba(255, 134, 68, 0.88)" />
-              <stop offset="52%" stopColor="rgba(255, 94, 26, 0.84)" />
-              <stop offset="100%" stopColor="rgba(220, 64, 6, 0.90)" />
+              <stop offset="0%" stopColor="var(--ot-accent-hover, #f79667)" stopOpacity="0.90" />
+              <stop offset="52%" stopColor="var(--ot-accent, #f4844e)" stopOpacity="0.86" />
+              <stop offset="100%" stopColor="var(--ot-accent, #f4844e)" stopOpacity="0.94" />
             </linearGradient>
             {/* Prismatic specular rim gradient */}
             <linearGradient id={rimStrokeId} x1="0" y1="0" x2="1" y2="1">
@@ -261,7 +261,7 @@ export function GlassWheel({
               <feDropShadow dx="0" dy="5" stdDeviation="6" floodColor="rgba(0,0,0,0.28)" />
             </filter>
             <filter id={glowFilterId} x="-26%" y="-26%" width="152%" height="152%">
-              <feDropShadow dx="0" dy="6" stdDeviation="8" floodColor="rgba(255, 94, 26, 0.42)" />
+              <feDropShadow dx="0" dy="5" stdDeviation="6" floodColor="var(--ot-accent-glow, rgba(244, 132, 78, 0.24))" />
             </filter>
           </defs>
 
@@ -332,7 +332,7 @@ export function GlassWheel({
                   <div
                     className="w-full h-full flex flex-col items-center justify-center text-center leading-none"
                     style={{
-                      color: selected ? "#181715" : "#ffffff",
+                      color: selected ? "var(--ot-on-accent, #181715)" : "#ffffff",
                       textShadow: selected ? "none" : "0 1px 2px rgba(0,0,0,0.68)",
                     }}
                   >

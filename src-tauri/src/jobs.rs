@@ -3,7 +3,10 @@ use crate::models::{
     CompanionPhase, CompanionStatePayload, FileFormat, JobInfo, JobStatus,
 };
 use crate::operations::file_actions;
-use crate::paths::{file_name, output_url, validate_source_file, MAX_BATCH_FILES, MAX_INPUT_BYTES};
+use crate::paths::{
+    file_name, output_url, sanitize_stem, stripped_base_name, unique_directory, validate_source_file,
+    MAX_BATCH_FILES, MAX_INPUT_BYTES,
+};
 use crate::settings::{AppSettings, ProgressStyle};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -253,7 +256,29 @@ impl JobRunner {
                     .filter_map(|p| p.file_name().map(|n| n.to_string_lossy().to_string()))
                     .collect()
             };
-            let dest = output_url(&valid_src, target, &out_dir, &reserved_names);
+            let is_multi_page_pdf_img = source_fmt == FileFormat::Pdf
+                && matches!(target, FileFormat::Jpg | FileFormat::Png)
+                && crate::operations::pdf_ops::pdf_page_count(&valid_src).unwrap_or(1) > 1;
+            let dest = if is_multi_page_pdf_img {
+                let stem = sanitize_stem(&stripped_base_name(&file_name(&valid_src)));
+                let mut folder_dest = unique_directory(&out_dir, &format!("{stem} ({})", target.display_name()));
+                let mut bump = 2usize;
+                while folder_dest
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .map(|n| reserved_names.contains(n))
+                    .unwrap_or(false)
+                {
+                    folder_dest = unique_directory(
+                        &out_dir,
+                        &format!("{stem} ({}) {bump}", target.display_name()),
+                    );
+                    bump += 1;
+                }
+                folder_dest
+            } else {
+                output_url(&valid_src, target, &out_dir, &reserved_names)
+            };
             let cfg_clone = cfg.clone();
 
             let job_id = self.enqueue_with_reserved(
@@ -644,16 +669,25 @@ impl JobRunner {
     }
 
     fn show_island_window(&self) {
-        let style = self.settings.read().unwrap().progress_style;
+        let (show_island, style) = {
+            let cfg = self.settings.read().unwrap();
+            (cfg.show_progress_island, cfg.progress_style)
+        };
+        if !show_island {
+            if let Some(win) = self.app.get_webview_window("island") {
+                let _ = win.hide();
+            }
+            return;
+        }
         let rows = {
             let s = self.state.lock().unwrap();
             s.jobs.len().clamp(1, 3)
         };
         if let Some(win) = self.app.get_webview_window("island") {
             let (w, h) = if style == ProgressStyle::Pill {
-                (440.0, 74.0 + (rows as f64) * 66.0)
+                (470.0, 74.0 + (rows as f64) * 76.0)
             } else {
-                (360.0, 32.0 + (rows as f64) * 90.0)
+                (380.0, 34.0 + (rows as f64) * 96.0)
             };
             let target_mon = cursor_monitor(&self.app)
                 .or_else(|| win.current_monitor().ok().flatten())
