@@ -51,10 +51,16 @@ pub fn codec_arguments_with_accel(
     let v_codec = pick_h264_encoder(hw_accel, ffmpeg_path);
     let preset_args: &[&str] = if v_codec == "libx264" { &["-preset", "medium"] } else { &[] };
     let mut args: Vec<String> = match target {
-        FileFormat::Mp4 => {
+        FileFormat::Mp4 | FileFormat::M4v => {
             let mut v = vec!["-c:v", v_codec];
             v.extend_from_slice(preset_args);
             v.extend_from_slice(&["-pix_fmt", "yuv420p", "-c:a", "aac", "-movflags", "+faststart", "-f", "mp4"]);
+            v
+        }
+        FileFormat::Ts => {
+            let mut v = vec!["-c:v", v_codec];
+            v.extend_from_slice(preset_args);
+            v.extend_from_slice(&["-pix_fmt", "yuv420p", "-c:a", "aac", "-f", "mpegts"]);
             v
         }
         FileFormat::Mov => {
@@ -95,7 +101,7 @@ pub fn codec_arguments_with_accel(
                 (vbr * 2).to_string(),
             ]);
         }
-    } else if matches!(target, FileFormat::Mp4 | FileFormat::Mov | FileFormat::Mkv) {
+    } else if matches!(target, FileFormat::Mp4 | FileFormat::M4v | FileFormat::Mov | FileFormat::Mkv | FileFormat::Ts) {
         if v_codec == "libx264" {
             args.extend(["-crf".into(), "20".into()]);
         } else {

@@ -21,7 +21,7 @@ pub fn output_format(path: &Path, ffmpeg_path: &str) -> FileFormat {
                 }
                 FileFormat::Jpg
             }
-            FileFormat::Bmp | FileFormat::Tiff | FileFormat::Svg => FileFormat::Jpg,
+            FileFormat::Bmp | FileFormat::Tiff | FileFormat::Svg | FileFormat::Ico => FileFormat::Jpg,
             FileFormat::Avif | FileFormat::Webp => fmt,
             FileFormat::Heic => FileFormat::Jpg,
             _ => fmt,

@@ -4,6 +4,7 @@ use crate::models::FileFormat;
 use crate::paths::{file_name, MAX_INPUT_BYTES, MAX_PIXELS};
 use image::codecs::avif::AvifEncoder;
 use image::codecs::bmp::BmpEncoder;
+use image::codecs::ico::{IcoEncoder, IcoFrame};
 use image::codecs::jpeg::JpegEncoder;
 use image::codecs::png::PngEncoder;
 use image::codecs::tiff::TiffEncoder;
@@ -416,8 +417,36 @@ pub fn write_image(
                 return Err("HEIC encoding requires Windows HEIF Image Extensions.".into());
             }
         }
+        FileFormat::Ico => {
+            write_multi_size_ico(img, dest)?;
+        }
         _ => return Err(format!("Unsupported image target format: {}", format.display_name())),
     }
+    Ok(())
+}
+
+pub fn write_multi_size_ico(img: &DynamicImage, dest: &Path) -> Result<(), String> {
+    let mut frames = Vec::new();
+    for size in [256u32, 128, 64, 48, 32, 16] {
+        let resized = img.resize(size, size, image::imageops::FilterType::Lanczos3).to_rgba8();
+        let mut canvas = RgbaImage::new(size, size);
+        let ox = (size.saturating_sub(resized.width())) / 2;
+        let oy = (size.saturating_sub(resized.height())) / 2;
+        image::imageops::overlay(&mut canvas, &resized, ox as i64, oy as i64);
+
+        let mut png_bytes = Vec::new();
+        PngEncoder::new(&mut png_bytes)
+            .write_image(canvas.as_raw(), size, size, image::ExtendedColorType::Rgba8)
+            .map_err(|e| format!("ICO PNG frame encode failed: {e}"))?;
+        let frame = IcoFrame::with_encoded(png_bytes, size, size, image::ExtendedColorType::Rgba8)
+            .map_err(|e| format!("ICO frame error: {e}"))?;
+        frames.push(frame);
+    }
+    let file = File::create(dest).map_err(|e| format!("Failed creating ICO: {e}"))?;
+    let writer = BufWriter::new(file);
+    IcoEncoder::new(writer)
+        .encode_images(&frames)
+        .map_err(|e| format!("ICO encode failed: {e}"))?;
     Ok(())
 }
 

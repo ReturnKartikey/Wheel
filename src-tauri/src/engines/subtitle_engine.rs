@@ -24,6 +24,14 @@ pub fn read_text_lossy(path: &Path) -> Result<String, String> {
 
 pub fn parse(text: &str, hint: FileFormat) -> Vec<SubtitleCue> {
     let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
+    if hint == FileFormat::Ass
+        || (normalized.contains("[Events]") && normalized.contains("Dialogue:"))
+    {
+        let ass_cues = parse_ass(&normalized);
+        if !ass_cues.is_empty() {
+            return ass_cues;
+        }
+    }
     let mut lines: Vec<&str> = normalized.split('\n').collect();
     if hint == FileFormat::Vtt || lines.first().map(|l| l.starts_with("WEBVTT")).unwrap_or(false) {
         let mut idx = 0;
@@ -101,6 +109,76 @@ pub fn plain_text_cues(text: &str) -> Vec<SubtitleCue> {
         clock += duration;
     }
     cues
+}
+
+fn parse_ass(text: &str) -> Vec<SubtitleCue> {
+    let mut cues = Vec::new();
+    let mut in_events = false;
+    let mut start_idx = 1usize;
+    let mut end_idx = 2usize;
+    let mut text_idx = 9usize;
+
+    for raw in text.lines() {
+        let line = raw.trim();
+        if line.starts_with('[') && line.ends_with(']') {
+            in_events = line.eq_ignore_ascii_case("[Events]");
+            continue;
+        }
+        if !in_events {
+            continue;
+        }
+        if let Some(fmt_spec) = line.strip_prefix("Format:") {
+            for (i, col) in fmt_spec.split(',').enumerate() {
+                let c = col.trim().to_ascii_lowercase();
+                if c == "start" {
+                    start_idx = i;
+                } else if c == "end" {
+                    end_idx = i;
+                } else if c == "text" {
+                    text_idx = i;
+                }
+            }
+            continue;
+        }
+        let Some(body) = line.strip_prefix("Dialogue:") else {
+            continue;
+        };
+        let fields: Vec<&str> = body.splitn(text_idx + 1, ',').collect();
+        let Some(s_raw) = fields.get(start_idx) else {
+            continue;
+        };
+        let Some(e_raw) = fields.get(end_idx) else {
+            continue;
+        };
+        let Some(t_raw) = fields.get(text_idx) else {
+            continue;
+        };
+        if let (Some(start), Some(end)) = (parse_timestamp(s_raw), parse_timestamp(e_raw)) {
+            if end >= start {
+                let clean_text = strip_tags(&t_raw.trim().replace("\\N", "\n").replace("\\n", "\n"));
+                cues.push(SubtitleCue {
+                    start,
+                    end,
+                    text: clean_text,
+                });
+            }
+        }
+    }
+    cues
+}
+
+fn format_ass_timestamp(seconds: f64) -> String {
+    let clamped = if seconds.is_finite() {
+        seconds.clamp(0.0, 35_999.99)
+    } else {
+        0.0
+    };
+    let total_cs = (clamped * 100.0).round() as u64;
+    let hours = total_cs / 360_000;
+    let minutes = (total_cs / 6_000) % 60;
+    let secs = (total_cs / 100) % 60;
+    let cs = total_cs % 100;
+    format!("{hours}:{minutes:02}:{secs:02}.{cs:02}")
 }
 
 pub fn parse_timestamp(raw: &str) -> Option<f64> {
@@ -194,6 +272,24 @@ pub fn serialize(cues: &[SubtitleCue], target: FileFormat) -> String {
                     format_timestamp(cue.start, ','),
                     format_timestamp(cue.end, ','),
                     cue.text
+                ));
+            }
+            out
+        }
+        FileFormat::Ass => {
+            let mut out = String::from(
+                "[Script Info]\nScriptType: v4.00+\nWrapStyle: 0\nScaledBorderAndShadow: yes\nPlayResX: 1920\nPlayResY: 1080\n\n\
+                 [V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n\
+                 Style: Default,Segoe UI,52,&H00FFFFFF,&H000000FF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,2,1,2,24,24,36,1\n\n\
+                 [Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n",
+            );
+            for cue in cues {
+                let body = strip_tags(&cue.text).replace("\r\n", "\n").replace('\n', "\\N");
+                out.push_str(&format!(
+                    "Dialogue: 0,{},{},Default,,0,0,0,,{}\n",
+                    format_ass_timestamp(cue.start),
+                    format_ass_timestamp(cue.end),
+                    body
                 ));
             }
             out
