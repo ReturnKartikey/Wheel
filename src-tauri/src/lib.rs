@@ -197,7 +197,7 @@ fn ensure_overlay_windows(app: &AppHandle) {
         .map(|st| st.settings.read().unwrap().wheel_size.clamp(280, 560) as f64)
         .unwrap_or(380.0);
     if app.get_webview_window("wheel").is_none() {
-        let _ = WebviewWindowBuilder::new(app, "wheel", WebviewUrl::App("/?window=wheel".into()))
+        if let Err(err) = WebviewWindowBuilder::new(app, "wheel", WebviewUrl::App("/?window=wheel".into()))
             .title("Wheel Overlay")
             .inner_size(wheel_size, wheel_size)
             .decorations(false)
@@ -207,7 +207,10 @@ fn ensure_overlay_windows(app: &AppHandle) {
             .resizable(false)
             .visible(false)
             .shadow(false)
-            .build();
+            .build()
+        {
+            eprintln!("[wheel] failed to create wheel overlay window: {err}");
+        }
     }
     if app.get_webview_window("island").is_none() {
         if let Ok(win) = WebviewWindowBuilder::new(app, "island", WebviewUrl::App("/?window=island".into()))
@@ -265,7 +268,10 @@ fn save_settings(
     mut new_settings: AppSettings,
 ) -> Result<(), String> {
     new_settings.normalize();
-    let prev_autostart = state.settings.read().unwrap().launch_at_login;
+    let (prev_autostart, prev_ctx_menu) = {
+        let r = state.settings.read().unwrap();
+        (r.launch_at_login, r.explorer_context_menu)
+    };
     if prev_autostart != new_settings.launch_at_login {
         let autolaunch = app.autolaunch();
         if new_settings.launch_at_login {
@@ -273,6 +279,11 @@ fn save_settings(
             let _ = autolaunch.enable();
         } else {
             let _ = autolaunch.disable();
+        }
+    }
+    if prev_ctx_menu != new_settings.explorer_context_menu {
+        if let Err(err) = settings::sync_explorer_context_menu(new_settings.explorer_context_menu) {
+            updater::log_warn("registry", &format!("failed syncing context menu: {err}"));
         }
     }
     new_settings.save()?;
@@ -1842,18 +1853,29 @@ pub fn run() {
         ))
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             let is_bg = argv.iter().any(|arg| arg == "--background" || arg == "--headless");
-            let files: Vec<String> = argv
+            let wheel_tools = argv.iter().any(|arg| arg == "--wheel-tools");
+            let wheel_actions = argv.iter().any(|arg| arg == "--wheel-actions");
+            let wheel_convert = argv.iter().any(|arg| arg == "--wheel-convert");
+            let batch_flag = argv.iter().any(|arg| arg == "--batch");
+            let raw_paths: Vec<PathBuf> = argv
                 .into_iter()
                 .skip(1)
-                .filter(|arg| !arg.starts_with("--") && Path::new(arg).is_file())
+                .filter(|arg| !arg.starts_with("--"))
+                .map(PathBuf::from)
+                .filter(|p| p.exists())
                 .collect();
+            let files = crate::paths::expand_dropped_paths(&raw_paths, MAX_BATCH_FILES);
             if !files.is_empty() {
                 let app_c = app.clone();
-                tauri::async_runtime::spawn_blocking(move || {
-                    if let Some(st) = app_c.try_state::<AppState>() {
-                        st.wheel.present_picker(files, false, false);
-                    }
-                });
+                if batch_flag || (!wheel_tools && !wheel_actions && !wheel_convert && raw_paths.iter().any(|p| p.is_dir())) {
+                    tauri::async_runtime::spawn_blocking(move || open_batch_window(&app_c, files));
+                } else {
+                    tauri::async_runtime::spawn_blocking(move || {
+                        if let Some(st) = app_c.try_state::<AppState>() {
+                            st.wheel.present_picker(files, wheel_tools, wheel_actions);
+                        }
+                    });
+                }
             } else if !is_bg {
                 let app_c = app.clone();
                 tauri::async_runtime::spawn_blocking(move || open_batch_window(&app_c, vec![]));
@@ -1997,20 +2019,35 @@ pub fn run() {
                 })
                 .build(&handle)?;
 
-            // Check startup flags / first launch onboarding
+            // Reconcile Explorer right-click context menu & startup flags
+            let ctx_enabled = settings.read().unwrap().explorer_context_menu;
+            if let Err(err) = settings::sync_explorer_context_menu(ctx_enabled) {
+                updater::log_warn("registry", &format!("startup context menu sync failed: {err}"));
+            }
+
             let args: Vec<String> = std::env::args().collect();
             let cli_background = args.iter().any(|a| a == "--background" || a == "--headless");
+            let wheel_tools = args.iter().any(|a| a == "--wheel-tools");
+            let wheel_actions = args.iter().any(|a| a == "--wheel-actions");
+            let wheel_convert = args.iter().any(|a| a == "--wheel-convert");
+            let batch_flag = args.iter().any(|a| a == "--batch");
             let pref_background = settings.read().unwrap().start_minimized_to_tray;
             let background = cli_background || pref_background;
-            let open_files: Vec<String> = args
+            let raw_cli_paths: Vec<PathBuf> = args
                 .iter()
                 .skip(1)
-                .filter(|a| !a.starts_with("--") && Path::new(a).is_file())
-                .cloned()
+                .filter(|a| !a.starts_with("--"))
+                .map(PathBuf::from)
+                .filter(|p| p.exists())
                 .collect();
+            let open_files = crate::paths::expand_dropped_paths(&raw_cli_paths, MAX_BATCH_FILES);
 
             if !open_files.is_empty() {
-                wheel.present_picker(open_files, false, false);
+                if batch_flag || (!wheel_tools && !wheel_actions && !wheel_convert && raw_cli_paths.iter().any(|p| p.is_dir())) {
+                    open_batch_window(&handle, open_files);
+                } else {
+                    wheel.present_picker(open_files, wheel_tools, wheel_actions);
+                }
             } else if background {
                 let marker = AppSettings::first_launch_marker();
                 if !marker.exists() {
@@ -2118,10 +2155,7 @@ pub fn run() {
                     }
                     DragDropEvent::Drop { paths, .. } => {
                         let _ = window.app_handle().emit("batch:drag-hover", false);
-                        let list: Vec<String> = paths
-                            .iter()
-                            .map(|p| p.to_string_lossy().to_string())
-                            .collect();
+                        let list = crate::paths::expand_dropped_paths(paths, MAX_BATCH_FILES);
                         let _ = window.app_handle().emit("batch:add-files", &list);
                     }
                     _ => {}
@@ -2135,10 +2169,7 @@ pub fn run() {
                     }
                     DragDropEvent::Drop { paths, .. } => {
                         let _ = window.emit("tool:drag-hover", false);
-                        let list: Vec<String> = paths
-                            .iter()
-                            .map(|p| p.to_string_lossy().to_string())
-                            .collect();
+                        let list = crate::paths::expand_dropped_paths(paths, MAX_BATCH_FILES);
                         let _ = window.emit("tool:drop-files", &list);
                     }
                     _ => {}
