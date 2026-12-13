@@ -9,7 +9,7 @@ pub const MAX_INPUT_BYTES: u64 = 100 * 1024 * 1024;
 pub const MAX_PDF_EDITOR_BYTES: u64 = 128 * 1024 * 1024;
 pub const MAX_OUTPUT_BYTES: u64 = 512 * 1024 * 1024;
 pub const MAX_PIXELS: u64 = 40_000_000;
-pub const MAX_BATCH_FILES: usize = 100;
+pub const MAX_BATCH_FILES: usize = 5_000;
 
 pub fn validate_source_file(raw: &Path, max_bytes: u64) -> Result<PathBuf, String> {
     if !raw.is_absolute() {
@@ -173,6 +173,68 @@ pub fn output_url(
         counter += 1;
     }
     dir.join(candidate)
+}
+
+/// Expands dropped files and recursively walks any dropped folders (skipping symlinks/junctions)
+/// to collect supported files up to `max_files`.
+pub fn expand_dropped_paths(raw_paths: &[PathBuf], max_files: usize) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+
+    fn walk_dir(
+        dir: &Path,
+        depth: usize,
+        max_files: usize,
+        seen: &mut HashSet<String>,
+        out: &mut Vec<String>,
+    ) {
+        if depth > 24 || out.len() >= max_files {
+            return;
+        }
+        let Ok(entries) = fs::read_dir(dir) else {
+            return;
+        };
+        let mut sorted: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
+        sorted.sort();
+        for p in sorted {
+            if out.len() >= max_files {
+                break;
+            }
+            let Ok(meta) = fs::symlink_metadata(&p) else {
+                continue;
+            };
+            if meta.file_type().is_symlink() || is_blocked_reparse_point(&p, &meta) {
+                continue;
+            }
+            if meta.is_dir() {
+                walk_dir(&p, depth + 1, max_files, seen, out);
+            } else if meta.is_file() && FileFormat::detect(&p).is_some() {
+                if let Ok(valid) = validate_source_file(&p, MAX_INPUT_BYTES) {
+                    let s = valid.to_string_lossy().to_string();
+                    if seen.insert(s.clone()) {
+                        out.push(s);
+                    }
+                }
+            }
+        }
+    }
+
+    for p in raw_paths {
+        if out.len() >= max_files {
+            break;
+        }
+        if let Ok(meta) = fs::symlink_metadata(p) {
+            if meta.is_dir() && !meta.file_type().is_symlink() && !is_blocked_reparse_point(p, &meta) {
+                walk_dir(p, 0, max_files, &mut seen, &mut out);
+                continue;
+            }
+        }
+        let s = p.to_string_lossy().to_string();
+        if seen.insert(s.clone()) {
+            out.push(s);
+        }
+    }
+    out
 }
 
 pub fn unique_url(dir: &Path, base_name: &str, suffix: &str, ext: &str, reserved: &HashSet<String>) -> PathBuf {
