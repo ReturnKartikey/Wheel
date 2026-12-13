@@ -124,7 +124,7 @@ impl WheelController {
 
     fn emit(&self) {
         let snap = self.snapshot();
-        let _ = self.app.emit("wheel:update", &snap);
+        let _ = self.app.emit_to("wheel", "wheel:update", &snap);
     }
 
     pub fn is_visible(&self) -> bool {
@@ -690,7 +690,13 @@ pub fn start_drag_monitor(_app: AppHandle, settings: Arc<RwLock<AppSettings>>, w
         let (sel_tx, sel_rx) = std::sync::mpsc::channel::<Vec<String>>();
 
         loop {
-            let sleep_ms = if mouse_down { 16 } else { 33 };
+            let sleep_ms = if wheel.is_visible() {
+                8
+            } else if mouse_down {
+                16
+            } else {
+                33
+            };
             std::thread::sleep(Duration::from_millis(sleep_ms));
 
             while let Ok(found) = sel_rx.try_recv() {
@@ -967,7 +973,7 @@ unsafe fn extract_shell_item_array(items: &windows::Win32::UI::Shell::IShellItem
     unsafe {
         let count = items.GetCount().ok()?;
         let mut out = Vec::new();
-        for i in 0..count.min(100) {
+        for i in 0..count.min(MAX_BATCH_FILES as u32) {
             let Ok(item) = items.GetItemAt(i) else { continue };
             let Ok(pwstr) = item.GetDisplayName(SIGDN_FILESYSPATH) else { continue };
             let path_str = pwstr.to_string().unwrap_or_default();
