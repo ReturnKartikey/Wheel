@@ -63,7 +63,22 @@ fn conversion_matrix_and_tool_catalog_invariants() {
     assert!(!common.contains(&FileFormat::Png));
     assert!(!common.contains(&FileFormat::Jpg));
 
-    assert!(ConversionMatrix::targets_for(FileFormat::Zip).is_empty());
+    let zip_targets = ConversionMatrix::targets_for(FileFormat::Zip);
+    assert!(zip_targets.contains(&FileFormat::SevenZ));
+    assert!(zip_targets.contains(&FileFormat::Tar));
+    assert!(zip_targets.contains(&FileFormat::Gz));
+    assert!(ConversionMatrix::targets_for(FileFormat::SevenZ).contains(&FileFormat::Zip));
+    assert!(ConversionMatrix::targets_for(FileFormat::Rar).is_empty());
+
+    assert_eq!(FileFormat::detect(Path::new("clip.ts")), Some(FileFormat::Ts));
+    assert_eq!(FileFormat::detect(Path::new("movie.m4v")), Some(FileFormat::M4v));
+    assert_eq!(FileFormat::detect(Path::new("track.aac")), Some(FileFormat::Aac));
+    assert_eq!(FileFormat::detect(Path::new("page.htm")), Some(FileFormat::Html));
+    assert_eq!(FileFormat::detect(Path::new("notes.md")), Some(FileFormat::Md));
+    assert_eq!(FileFormat::detect(Path::new("book.epub")), Some(FileFormat::Epub));
+    assert_eq!(FileFormat::detect(Path::new("app.ico")), Some(FileFormat::Ico));
+    assert_eq!(FileFormat::detect(Path::new("subs.ass")), Some(FileFormat::Ass));
+    assert_eq!(FileFormat::detect(Path::new("archive.7z")), Some(FileFormat::SevenZ));
 
     let single_img_tools = ToolID::available_for(&[FileFormat::Png]);
     assert!(single_img_tools.contains(&ToolID::Compress));
@@ -448,6 +463,216 @@ fn subtitle_and_file_actions() {
     let sha = file_actions::hash_report(&[srt_src]).unwrap();
     assert!(sha.contains("captions.srt"));
     assert!(sha.split_whitespace().next().unwrap().len() == 64);
+
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn new_formats_conversions_work_end_to_end() {
+    let dir = temp_dir("new-formats");
+    let cancel = AtomicBool::new(false);
+    let cfg = AppSettings::default();
+
+    // 1. PNG -> ICO (multi-size) -> PNG
+    let png_src = dir.join("logo.png");
+    sample_rgba(256, 256).save(&png_src).unwrap();
+    let ico_dest = dir.join("logo.ico");
+    convert_file(ConversionRequest {
+        source: &png_src,
+        source_format: FileFormat::Png,
+        target: FileFormat::Ico,
+        destination: &ico_dest,
+        settings: &cfg,
+        cancel: &cancel,
+        on_progress: &|_| {},
+    })
+    .unwrap();
+    assert!(ico_dest.is_file() && fs::metadata(&ico_dest).unwrap().len() > 200);
+
+    let png_round = dir.join("logo_back.png");
+    convert_file(ConversionRequest {
+        source: &ico_dest,
+        source_format: FileFormat::Ico,
+        target: FileFormat::Png,
+        destination: &png_round,
+        settings: &cfg,
+        cancel: &cancel,
+        on_progress: &|_| {},
+    })
+    .unwrap();
+    assert!(png_round.is_file());
+
+    // 2. Markdown -> HTML & PDF & TXT
+    let md_src = dir.join("readme.md");
+    fs::write(&md_src, "# Title\n\n- First item\n- Second **bold** item\n\n```rs\nlet x = 1;\n```\n").unwrap();
+    for (target, ext) in [
+        (FileFormat::Html, "html"),
+        (FileFormat::Pdf, "pdf"),
+        (FileFormat::Txt, "txt"),
+    ] {
+        let dest = dir.join(format!("readme.{ext}"));
+        convert_file(ConversionRequest {
+            source: &md_src,
+            source_format: FileFormat::Md,
+            target,
+            destination: &dest,
+            settings: &cfg,
+            cancel: &cancel,
+            on_progress: &|_| {},
+        })
+        .unwrap();
+        assert!(dest.is_file() && fs::metadata(&dest).unwrap().len() > 10);
+    }
+
+    // 3. HTML -> MD & PDF
+    let html_src = dir.join("page.html");
+    fs::write(&html_src, "<html><body><h1>Hello</h1><p>World &amp; Wheel</p></body></html>").unwrap();
+    let md_out = dir.join("page.md");
+    convert_file(ConversionRequest {
+        source: &html_src,
+        source_format: FileFormat::Html,
+        target: FileFormat::Md,
+        destination: &md_out,
+        settings: &cfg,
+        cancel: &cancel,
+        on_progress: &|_| {},
+    })
+    .unwrap();
+    let md_content = fs::read_to_string(&md_out).unwrap();
+    assert!(md_content.contains("# Hello") && md_content.contains("World & Wheel"));
+
+    // 4. CSV -> JSON & TSV & PDF
+    let csv_src = dir.join("data.csv");
+    fs::write(&csv_src, "name,role\nAlice,Dev\nBob,Design\n").unwrap();
+    let json_out = dir.join("data.json");
+    convert_file(ConversionRequest {
+        source: &csv_src,
+        source_format: FileFormat::Csv,
+        target: FileFormat::Json,
+        destination: &json_out,
+        settings: &cfg,
+        cancel: &cancel,
+        on_progress: &|_| {},
+    })
+    .unwrap();
+    let json_txt = fs::read_to_string(&json_out).unwrap();
+    assert!(json_txt.contains("\"Alice\"") && json_txt.contains("\"Design\""));
+
+    let tsv_out = dir.join("data.tsv");
+    convert_file(ConversionRequest {
+        source: &csv_src,
+        source_format: FileFormat::Csv,
+        target: FileFormat::Tsv,
+        destination: &tsv_out,
+        settings: &cfg,
+        cancel: &cancel,
+        on_progress: &|_| {},
+    })
+    .unwrap();
+    assert!(fs::read_to_string(&tsv_out).unwrap().contains("Alice\tDev"));
+
+    let csv_pdf = dir.join("data.pdf");
+    convert_file(ConversionRequest {
+        source: &csv_src,
+        source_format: FileFormat::Csv,
+        target: FileFormat::Pdf,
+        destination: &csv_pdf,
+        settings: &cfg,
+        cancel: &cancel,
+        on_progress: &|_| {},
+    })
+    .unwrap();
+    assert!(pdf_ops::pdf_page_count(&csv_pdf).unwrap() >= 1);
+
+    // 5. Minimal EPUB -> TXT & PDF
+    let epub_src = dir.join("book.epub");
+    {
+        let f = fs::File::create(&epub_src).unwrap();
+        let mut z = zip::ZipWriter::new(f);
+        let opts = SimpleFileOptions::default();
+        z.start_file("META-INF/container.xml", opts).unwrap();
+        z.write_all(br#"<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#).unwrap();
+        z.start_file("OEBPS/content.opf", opts).unwrap();
+        z.write_all(br#"<package><manifest><item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="ch1"/></spine></package>"#).unwrap();
+        z.start_file("OEBPS/ch1.xhtml", opts).unwrap();
+        z.write_all(b"<html><body><h1>Chapter One</h1><p>Once upon a time.</p></body></html>").unwrap();
+        z.finish().unwrap();
+    }
+    let epub_txt = dir.join("book.txt");
+    convert_file(ConversionRequest {
+        source: &epub_src,
+        source_format: FileFormat::Epub,
+        target: FileFormat::Txt,
+        destination: &epub_txt,
+        settings: &cfg,
+        cancel: &cancel,
+        on_progress: &|_| {},
+    })
+    .unwrap();
+    assert!(fs::read_to_string(&epub_txt).unwrap().contains("Once upon a time."));
+
+    // 6. ASS <-> SRT subtitles
+    let ass_src = dir.join("subs.ass");
+    fs::write(
+        &ass_src,
+        "[Script Info]\nScriptType: v4.00+\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:01.00,0:00:03.50,Default,,0,0,0,,Line 1\\NLine 2\n",
+    )
+    .unwrap();
+    let srt_out = dir.join("subs.srt");
+    convert_file(ConversionRequest {
+        source: &ass_src,
+        source_format: FileFormat::Ass,
+        target: FileFormat::Srt,
+        destination: &srt_out,
+        settings: &cfg,
+        cancel: &cancel,
+        on_progress: &|_| {},
+    })
+    .unwrap();
+    let srt_txt = fs::read_to_string(&srt_out).unwrap();
+    assert!(srt_txt.contains("00:00:01,000 --> 00:00:03,500") && srt_txt.contains("Line 1\nLine 2"));
+
+    // 7. Archive ZIP -> 7Z -> TAR.GZ -> ZIP
+    let zip_src = dir.join("bundle.zip");
+    {
+        let f = fs::File::create(&zip_src).unwrap();
+        let mut z = zip::ZipWriter::new(f);
+        let opts = SimpleFileOptions::default();
+        z.start_file("hello.txt", opts).unwrap();
+        z.write_all(b"wheel archive test").unwrap();
+        z.finish().unwrap();
+    }
+    let sz_dest = dir.join("bundle.7z");
+    convert_file(ConversionRequest {
+        source: &zip_src,
+        source_format: FileFormat::Zip,
+        target: FileFormat::SevenZ,
+        destination: &sz_dest,
+        settings: &cfg,
+        cancel: &cancel,
+        on_progress: &|_| {},
+    })
+    .unwrap();
+    assert!(sz_dest.is_file() && fs::metadata(&sz_dest).unwrap().len() > 20);
+
+    let tgz_dest = dir.join("bundle.tar.gz");
+    convert_file(ConversionRequest {
+        source: &sz_dest,
+        source_format: FileFormat::SevenZ,
+        target: FileFormat::Gz,
+        destination: &tgz_dest,
+        settings: &cfg,
+        cancel: &cancel,
+        on_progress: &|_| {},
+    })
+    .unwrap();
+    assert!(tgz_dest.is_file());
+
+    // 8. Fast PDF single-pass inspection
+    let (rots, thumbs) = pdf_ops::inspect_pdf_with_thumbnails(&csv_pdf, 180).unwrap();
+    assert!(!rots.is_empty());
+    assert_eq!(rots.len(), thumbs.len());
+    assert!(thumbs[0].starts_with("data:image/jpeg;base64,"));
 
     let _ = fs::remove_dir_all(dir);
 }
