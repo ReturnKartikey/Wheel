@@ -142,12 +142,14 @@ pub fn write_diagnostic_report(
     out.push_str(&format!("Drag Wheels      : {}\n", settings.enable_drag_wheels));
     out.push_str(&format!("Excluded Apps    : {}\n", settings.excluded_applications.len()));
     out.push_str(&format!(
-        "Appearance       : {:?}, Progress: {:?}, Surface: {:?}, Wheel: {:?}, Backdrop: {:?}, ReduceMotion: {}\n",
+        "Appearance       : {:?}, AccentSync: {}, HUD: {} ({:?}, {:?}), Wheel: {:?} ({}px), ReduceMotion: {}\n",
         settings.appearance_mode,
+        settings.sync_windows_accent,
+        settings.show_progress_island,
         settings.progress_style,
         settings.notch_surface,
         settings.wheel_style,
-        settings.window_backdrop,
+        settings.wheel_size,
         settings.reduce_motion
     ));
     out.push_str(&format!(
@@ -243,17 +245,39 @@ struct GitHubRelease {
     assets: Option<Vec<GitHubAsset>>,
 }
 
-fn parse_semver(s: &str) -> Option<[u64; 3]> {
-    let clean = s.strip_prefix('v').unwrap_or(s).split('-').next()?;
-    let parts: Vec<&str> = clean.split('.').collect();
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct SemverKey {
+    major: u64,
+    minor: u64,
+    patch: u64,
+    is_stable: bool,
+    pre_num: u64,
+}
+
+fn parse_semver(s: &str) -> Option<SemverKey> {
+    let trimmed = s.trim().strip_prefix('v').unwrap_or(s.trim());
+    let (core, pre_part) = match trimmed.split_once('-') {
+        Some((c, p)) => (c, Some(p)),
+        None => (trimmed, None),
+    };
+    let parts: Vec<&str> = core.split('.').collect();
     if parts.len() != 3 {
         return None;
     }
-    Some([
-        parts[0].parse().ok()?,
-        parts[1].parse().ok()?,
-        parts[2].parse().ok()?,
-    ])
+    let pre_num = pre_part
+        .and_then(|p| {
+            p.split(['.', '-', '_'])
+                .filter_map(|tok| tok.parse::<u64>().ok())
+                .next_back()
+        })
+        .unwrap_or(0);
+    Some(SemverKey {
+        major: parts[0].parse().ok()?,
+        minor: parts[1].parse().ok()?,
+        patch: parts[2].parse().ok()?,
+        is_stable: pre_part.is_none(),
+        pre_num,
+    })
 }
 
 fn pick_windows_asset(assets: &[GitHubAsset]) -> Option<&GitHubAsset> {
@@ -302,7 +326,7 @@ pub async fn check_updates(
             format!("https://api.github.com/repos/{repo_slug}/releases/latest")
         }
         crate::settings::UpdateChannel::Beta => {
-            format!("https://api.github.com/repos/{repo_slug}/releases?per_page=10")
+            format!("https://api.github.com/repos/{repo_slug}/releases?per_page=15")
         }
     };
     let client = match reqwest::Client::builder()
@@ -328,7 +352,7 @@ pub async fn check_updates(
         let notes = release
             .body
             .as_deref()
-            .map(|s| s.trim().chars().take(600).collect::<String>())
+            .map(|s| s.trim().chars().take(6000).collect::<String>())
             .filter(|s| !s.is_empty());
         let res = UpdateCheckResult {
             current_version: current_version.to_string(),
@@ -378,7 +402,11 @@ pub async fn check_updates(
                 }
                 crate::settings::UpdateChannel::Beta => {
                     if let Ok(releases) = resp.json::<Vec<GitHubRelease>>().await {
-                        if let Some(release) = releases.into_iter().find(|r| !r.draft) {
+                        if let Some(release) = releases
+                            .into_iter()
+                            .filter(|r| !r.draft)
+                            .max_by_key(|r| parse_semver(&r.tag_name))
+                        {
                             return build_result(release);
                         }
                     }
