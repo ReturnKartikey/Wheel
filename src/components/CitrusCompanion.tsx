@@ -42,20 +42,20 @@ export function CitrusCompanion({ phase, gaze = 0 }: Props) {
       <svg width="66" height="64" viewBox="0 0 66 64" fill="none">
         <defs>
           <linearGradient id={gradId} x1="12" y1="12" x2="54" y2="54" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#ff7136" />
-            <stop offset="100%" stopColor="#ff5e1a" />
+            <stop offset="0%" stopColor="var(--ot-accent-hover, #f79667)" />
+            <stop offset="100%" stopColor="var(--ot-accent, #f4844e)" />
           </linearGradient>
         </defs>
 
         {/* Ground shadow */}
-        <ellipse cx="33" cy="56" rx="20" ry="3.5" fill="rgba(255, 94, 26, 0.2)" />
+        <ellipse cx="33" cy="56" rx="20" ry="3.5" fill="var(--ot-accent-glow, rgba(244, 132, 78, 0.2))" />
 
         {/* Document fly-in / fly-out */}
         {(phase === "received" || phase === "delivering") && (
           <g transform={`translate(${phase === "received" ? 7 : 50}, ${22 + bob})`}>
             <rect x="-5" y="-7" width="10" height="13" rx="2" fill="#f2f0ec" opacity="0.94" />
-            <line x1="-2.5" y1="-2.5" x2="2.5" y2="-2.5" stroke="#ff5e1a" strokeWidth="1.4" strokeLinecap="round" />
-            <line x1="-2.5" y1="1" x2="2.5" y2="1" stroke="#ff5e1a" strokeWidth="1.4" strokeLinecap="round" />
+            <line x1="-2.5" y1="-2.5" x2="2.5" y2="-2.5" stroke="var(--ot-accent, #f4844e)" strokeWidth="1.4" strokeLinecap="round" />
+            <line x1="-2.5" y1="1" x2="2.5" y2="1" stroke="var(--ot-accent, #f4844e)" strokeWidth="1.4" strokeLinecap="round" />
           </g>
         )}
 
