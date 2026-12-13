@@ -149,7 +149,7 @@ export function ToolShell({
             <button
               type="submit"
               disabled={busy || !canApply}
-              className="ot-btn ot-btn-accent flex-1 px-5 py-2.5 rounded-[7px] text-[13.5px] font-semibold text-[#181715] bg-[var(--ot-accent)] disabled:opacity-45 disabled:cursor-not-allowed"
+              className="ot-btn ot-btn-accent flex-1 px-5 py-2.5 rounded-[7px] text-[13.5px] font-semibold text-[var(--ot-on-accent)] bg-[var(--ot-accent)] disabled:opacity-45 disabled:cursor-not-allowed"
             >
               {busy ? "Working…" : applyLabel}
             </button>
@@ -237,7 +237,7 @@ export function FormShell({
             <button
               type="submit"
               disabled={busy || !canApply}
-              className="ot-btn ot-btn-accent px-4 py-1.5 rounded-[6px] text-[12.5px] font-semibold text-[#181715] bg-[var(--ot-accent)] disabled:opacity-45 disabled:cursor-not-allowed"
+              className="ot-btn ot-btn-accent px-4 py-1.5 rounded-[6px] text-[12.5px] font-semibold text-[var(--ot-on-accent)] bg-[var(--ot-accent)] disabled:opacity-45 disabled:cursor-not-allowed"
             >
               {busy ? "Working…" : applyLabel}
             </button>
@@ -339,7 +339,7 @@ export function CheckboxControl({
         onClick={() => onChange(!checked)}
         className={`w-[18px] h-[18px] rounded-[4px] border flex items-center justify-center shrink-0 ot-btn ${
           checked
-            ? "bg-[var(--ot-accent)] border-[var(--ot-accent)] text-[#181715]"
+            ? "bg-[var(--ot-accent)] border-[var(--ot-accent)] text-[var(--ot-on-accent)]"
             : "bg-[var(--ot-control)] border-[var(--ot-control-border)] text-transparent"
         }`}
       >
@@ -1308,7 +1308,7 @@ export function MediaPlayerShell({
               type="button"
               aria-label={playing ? "Pause" : "Play"}
               onClick={togglePlay}
-              className="ot-btn p-1.5 rounded-[5px] bg-[var(--ot-accent)] text-[#181715]"
+              className="ot-btn p-1.5 rounded-[5px] bg-[var(--ot-accent)] text-[var(--ot-on-accent)]"
             >
               {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
             </button>
@@ -1353,7 +1353,7 @@ export function MediaPlayerShell({
         type="button"
         aria-label={playing ? "Pause audio" : "Play audio"}
         onClick={togglePlay}
-        className="ot-btn ot-btn-accent p-2 rounded-full bg-[var(--ot-accent)] text-[#181715] shrink-0"
+        className="ot-btn ot-btn-accent p-2 rounded-full bg-[var(--ot-accent)] text-[var(--ot-on-accent)] shrink-0"
       >
         {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
       </button>
