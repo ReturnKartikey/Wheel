@@ -1,0 +1,30 @@
+﻿{
+  "version": "1.1.0",
+  "description": "100% local Windows 11 file converter, Explorer drag wheel, and 30-tool media & PDF suite.",
+  "homepage": "https://github.com/ReturnKartikey/Wheel",
+  "license": "MIT",
+  "architecture": {
+    "64bit": {
+      "url": "https://github.com/ReturnKartikey/Wheel/releases/download/v1.1.0/Wheel_1.1.0_x64_portable.zip",
+      "hash": "cf101fd508b5c38387f406109303d2970b4030b6280a2e4b20ac609dfd68e285"
+    }
+  },
+  "bin": "wheel.exe",
+  "shortcuts": [
+    [
+      "wheel.exe",
+      "Wheel"
+    ]
+  ],
+  "checkver": {
+    "github": "https://github.com/ReturnKartikey/Wheel"
+  },
+  "autoupdate": {
+    "architecture": {
+      "64bit": {
+        "url": "https://github.com/ReturnKartikey/Wheel/releases/download/v$version/Wheel_$version_x64_portable.zip"
+      }
+    }
+  }
+}
+
