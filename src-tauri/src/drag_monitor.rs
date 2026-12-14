@@ -193,19 +193,23 @@ impl WheelController {
             return;
         }
 
+        self.runner.begin_watching();
+        self.emit();
         if let Some(win) = self.app.get_webview_window("wheel") {
+            let was_visible = win.is_visible().unwrap_or(false);
             let wheel_phys = (wheel_size * scale).round().max(1.0) as u32;
             let _ = win.set_position(tauri::Position::Physical(tauri::PhysicalPosition::new(wx, wy)));
             let _ = win.set_size(tauri::Size::Physical(tauri::PhysicalSize::new(wheel_phys, wheel_phys)));
             #[cfg(windows)]
             configure_wheel_win32(&win, !interactive, scale, wheel_size);
+            if !was_visible {
+                std::thread::sleep(Duration::from_millis(12));
+            }
             let _ = win.show();
             if interactive {
                 let _ = win.set_focus();
             }
         }
-        self.runner.begin_watching();
-        self.emit();
     }
 
     pub fn update_modes(&self, advanced: bool, actions_mode: bool) {
