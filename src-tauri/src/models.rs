@@ -781,7 +781,7 @@ pub struct CompanionStatePayload {
 impl CompanionStatePayload {
     pub fn caption_for(phase: CompanionPhase) -> &'static str {
         match phase {
-            CompanionPhase::Watching => "Choose a format — I’m ready",
+            CompanionPhase::Watching => "Choose a format",
             CompanionPhase::Received => "Got it!",
             CompanionPhase::Processing => "Making it happen…",
             CompanionPhase::Delivering => "Here you go…",
