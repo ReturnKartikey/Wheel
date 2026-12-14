@@ -1,3 +1,4 @@
+import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -60,15 +61,13 @@ import {
   type UpdateCheckResult,
 } from "../types/models";
 import { FILE_ACTIONS, FORMAT_META, TOOLS_META } from "../types/formats";
-import { BrandLogo, type SettingsTab } from "./BrandArtwork";
+import { BrandHeroTile, BrandLogo, type SettingsTab } from "./BrandArtwork";
 import { CustomSelect } from "./CustomSelect";
 import { useWindowMaximized, WindowTitlebar } from "./WindowTitlebar";
 import { syncThemeAndAccent } from "../utils/accent";
 
 const REPO_URL = "https://github.com/ReturnKartikey/Wheel";
 const DOCS_URL = `${REPO_URL}#readme`;
-const BUG_URL = `${REPO_URL}/issues/new?labels=bug`;
-const FEATURE_URL = `${REPO_URL}/issues/new?labels=enhancement`;
 const FEEDBACK_EMAIL = "kartikeynegi2000@gmail.com";
 
 const TABS: { id: SettingsTab; title: string; subtitle: string; Icon: typeof SettingsIcon }[] = [
@@ -307,6 +306,8 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
   const [fbMessage, setFbMessage] = useState("");
   const [fbIncludeMeta, setFbIncludeMeta] = useState(true);
   const [fbCopied, setFbCopied] = useState(false);
+  const [installedVersion, setInstalledVersion] = useState("1.1.0");
+  const [debugInfoText, setDebugInfoText] = useState("");
 
   const searchInputId = useId();
   const outputLocId = useId();
@@ -336,6 +337,14 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
         .then(setFfmpegHealth)
         .catch(() => {});
     });
+
+    getVersion()
+      .then((v) => setInstalledVersion(v))
+      .catch(() => {});
+
+    invoke<string>("cmd_get_feedback_debug_info")
+      .then(setDebugInfoText)
+      .catch(() => {});
 
     invoke<UpdateCheckResult | null>("get_cached_update")
       .then((cached) => {
@@ -805,13 +814,11 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
                   <>
                     {/* Hero Card matching Settings2 */}
                     <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-                      <div className="w-[116px] h-[74px] shrink-0 rounded-[8px] border border-[var(--ot-card-border)] bg-[var(--ot-card)] flex items-center justify-center shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
-                        <BrandLogo size={42} />
-                      </div>
+                      <BrandHeroTile />
                       <div className="flex flex-col gap-1.5 min-w-0">
                         <p className="text-[14px] text-[var(--ot-ink)] leading-snug">
                           Wheel is a 100% local Windows 11 utility for instant file conversion,
-                          Explorer drag wheels, and 26 built-in media tools.
+                          Explorer drag wheels, and 30 built-in media &amp; PDF tools.
                         </p>
                         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] font-medium text-[var(--ot-accent-text)]">
                           <button type="button" onClick={() => openUrl(DOCS_URL)} className="hover:underline">
@@ -820,11 +827,15 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
                           <button type="button" onClick={() => openUrl(REPO_URL)} className="hover:underline">
                             GitHub repository
                           </button>
-                          <button type="button" onClick={() => openUrl(BUG_URL)} className="hover:underline">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFbCategory("bug");
+                              setActiveModal("feedback");
+                            }}
+                            className="hover:underline"
+                          >
                             Report a bug
-                          </button>
-                          <button type="button" onClick={() => openUrl(FEATURE_URL)} className="hover:underline">
-                            Request a feature
                           </button>
                         </div>
                       </div>
@@ -1693,23 +1704,21 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
                   <>
                     {/* Hero Card matching update.png */}
                     <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-                      <div className="w-[108px] h-[68px] shrink-0 rounded-[8px] border border-[var(--ot-card-border)] bg-[var(--ot-card)] flex items-center justify-center shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
-                        <BrandLogo size={38} />
-                      </div>
+                      <BrandHeroTile />
                       <div className="flex flex-col gap-1 min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="text-[15px] font-semibold tracking-tight text-[var(--ot-ink)]">
                             Wheel for Windows
                           </span>
                           <span className="px-2 py-0.5 rounded-[5px] text-[11px] ot-mono bg-[var(--ot-surface-low)] border border-[var(--ot-control-border)] text-[var(--ot-ink)]">
-                            v1.0.0
+                            v{installedVersion}
                           </span>
                           <span className="px-2 py-0.5 rounded-[5px] text-[11px] bg-[var(--ot-surface-low)] border border-[var(--ot-control-border)] text-[var(--ot-ink-muted)]">
                             Windows 11 x64
                           </span>
                         </div>
                         <p className="text-[12.5px] text-[var(--ot-ink-muted)] leading-snug">
-                          100% local file conversion, Explorer drag wheels, and 26 built-in media &amp; PDF editors.
+                          100% local file conversion, Explorer drag wheels, and 30 built-in media &amp; PDF editors.
                         </p>
                         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-0.5 text-[12px] font-medium text-[var(--ot-accent-text)]">
                           <button type="button" onClick={() => openUrl(DOCS_URL)} className="hover:underline">
@@ -1718,11 +1727,15 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
                           <button type="button" onClick={() => openUrl(REPO_URL)} className="hover:underline">
                             GitHub repository
                           </button>
-                          <button type="button" onClick={() => openUrl(BUG_URL)} className="hover:underline">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFbCategory("bug");
+                              setActiveModal("feedback");
+                            }}
+                            className="hover:underline"
+                          >
                             Report a bug
-                          </button>
-                          <button type="button" onClick={() => openUrl(FEATURE_URL)} className="hover:underline">
-                            Request a feature
                           </button>
                         </div>
                       </div>
@@ -1759,7 +1772,7 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
                                         : "You're up to date"}
                                 </span>
                                 <span className="px-2 py-0.5 rounded-[5px] text-[10.5px] font-medium uppercase tracking-wider bg-[var(--ot-surface-low)] border border-[var(--ot-control-border)] text-[var(--ot-ink-muted)]">
-                                  {settings.updateChannel === "beta" ? "Beta" : "Stable"}
+                                  {installedVersion.includes("-") ? "Beta" : "Stable"}
                                 </span>
                                 {updateInfo?.updateAvailable && updateInfo.assetSize && (
                                   <span className="text-[11.5px] ot-mono text-[var(--ot-ink-muted)]">
@@ -1892,7 +1905,7 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
 
                         <SettingRow
                           icon={<FileText size={17} strokeWidth={1.75} />}
-                          title={`Release notes · ${updateInfo?.latestVersion ?? "v1.0.0"}`}
+                          title={`Release notes · ${updateInfo?.latestVersion ?? `v${installedVersion}`}`}
                           description={
                             updateInfo?.releaseNotes
                               ? "Synced with GitHub Releases · Click to read full detailed release notes."
@@ -2070,7 +2083,7 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
                         : activeModal === "licenses"
                           ? "Open-source license"
                           : activeModal === "changelog"
-                            ? `Changelog · ${updateInfo?.latestVersion ?? "v1.0.0"}`
+                            ? `Changelog · ${updateInfo?.latestVersion ?? `v${installedVersion}`}`
                             : activeModal === "feedback"
                               ? "Send Feedback"
                               : "What's new in Wheel"}
@@ -2162,18 +2175,58 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
             ) : activeModal === "changelog" ? (
               <div className="flex flex-col gap-2.5 text-[12.5px] text-[var(--ot-ink-muted)] leading-relaxed">
                 {updateInfo?.releaseNotes ? (
-                  <div className="p-3.5 rounded-[7px] border border-[var(--ot-border-subtle)] bg-[var(--ot-surface-low)] text-[12px] text-[var(--ot-ink)] whitespace-pre-line max-h-[300px] overflow-y-auto leading-relaxed">
-                    {updateInfo.releaseNotes}
+                  <div className="p-3.5 rounded-[7px] border border-[var(--ot-border-subtle)] bg-[var(--ot-surface-low)] text-[12.5px] text-[var(--ot-ink-muted)] max-h-[300px] overflow-y-auto leading-relaxed space-y-2">
+                    {updateInfo.releaseNotes.split(/\r?\n/).map((rawLine, idx) => {
+                      const line = rawLine.trim();
+                      if (!line) return null;
+                      const renderInline = (txt: string) =>
+                        txt.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).map((part, pIdx) => {
+                          if (part.startsWith("**") && part.endsWith("**")) {
+                            return (
+                              <strong key={pIdx} className="font-semibold text-[var(--ot-ink)]">
+                                {part.slice(2, -2)}
+                              </strong>
+                            );
+                          }
+                          if (part.startsWith("`") && part.endsWith("`")) {
+                            return (
+                              <code
+                                key={pIdx}
+                                className="px-1 py-0.5 rounded bg-[var(--ot-card)] border border-[var(--ot-border-subtle)] text-[11.5px] text-[var(--ot-ink)]"
+                              >
+                                {part.slice(1, -1)}
+                              </code>
+                            );
+                          }
+                          return <span key={pIdx}>{part}</span>;
+                        });
+                      if (/^#{1,4}\s+/.test(line)) {
+                        return (
+                          <div key={idx} className="text-[13.5px] font-semibold text-[var(--ot-ink)] pt-1 first:pt-0">
+                            {renderInline(line.replace(/^#{1,4}\s+/, ""))}
+                          </div>
+                        );
+                      }
+                      if (/^[-*]\s+/.test(line)) {
+                        return (
+                          <div key={idx} className="flex items-start gap-2 pl-1">
+                            <span className="mt-[7px] w-1.5 h-1.5 rounded-full bg-[var(--ot-accent)] shrink-0" />
+                            <span>{renderInline(line.replace(/^[-*]\s+/, ""))}</span>
+                          </div>
+                        );
+                      }
+                      return <p key={idx}>{renderInline(line)}</p>;
+                    })}
                   </div>
                 ) : (
                   <div className="p-3.5 rounded-[7px] border border-[var(--ot-border-subtle)] bg-[var(--ot-surface-low)] space-y-2 max-h-[300px] overflow-y-auto text-[12px]">
-                    <div className="font-semibold text-[var(--ot-ink)]">Wheel v1.0.0 — Release Notes</div>
+                    <div className="font-semibold text-[var(--ot-ink)]">Wheel v{installedVersion} — Release Notes</div>
                     <ul className="list-disc pl-4 space-y-1">
-                      <li>Liquid Glass Explorer drag wheels with customizable wheel size (280–560px) and item visibility toggles.</li>
-                      <li>Expanded format support: .7z, .md, .html/.htm, .csv/.tsv/.json, .ico (multi-size), .epub, .ass, .aac, .m4v, and .ts.</li>
-                      <li>Fast single-pass Organize PDF page thumbnails with pointer drag-to-reorder and PDF file drag-and-drop.</li>
-                      <li>Windows accent color synchronization, Recycle Bin cleanup toggle, and cleaner borderless workspace layout.</li>
-                      <li>Seamless in-app Stable &amp; Beta GitHub Releases updater with release notes preview and progress tracking.</li>
+                      <li>Windows Explorer right-click menu and recursive folder drag-and-drop (up to 5,000 files).</li>
+                      <li>Liquid Glass radial wheel optimization with custom hover sound toggle.</li>
+                      <li>Expanded format support: .7z, .md, .html/.htm, .csv/.tsv/.json, .ico, .epub, .ass, .aac, .m4v, and .ts.</li>
+                      <li>Fast single-pass Organize PDF page thumbnails with pointer drag-to-reorder.</li>
+                      <li>Seamless in-app Stable &amp; Beta GitHub Releases updater and in-app Feedback composer.</li>
                     </ul>
                   </div>
                 )}
@@ -2244,7 +2297,7 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
                     onChange={(e) => setFbIncludeMeta(e.target.checked)}
                     className="w-4 h-4 accent-[var(--ot-accent)] rounded"
                   />
-                  <span>Include app version (Wheel v1.0.0, Windows)</span>
+                  <span>Include debug info (Wheel v{installedVersion}, PC specs, FFmpeg &amp; recent logs)</span>
                 </label>
               </div>
             ) : (
@@ -2277,7 +2330,8 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
                     onClick={() => {
                       const tag = fbCategory === "bug" ? "[Bug]" : fbCategory === "suggestion" ? "[Feedback]" : "[Question]";
                       const subj = `${tag} ${fbSubject.trim() || "Wheel Feedback"}`;
-                      const meta = fbIncludeMeta ? "\n\n---\nWheel v1.0.0 · Windows x64" : "";
+                      const debugBlock = debugInfoText.trim() || `Wheel v${installedVersion} · Windows x64`;
+                      const meta = fbIncludeMeta ? `\n\n---\n${debugBlock}` : "";
                       const fullBody = `${fbMessage.trim()}${meta}`;
                       void navigator.clipboard?.writeText(`${subj}\n\n${fullBody}`);
                       setFbCopied(true);
@@ -2294,9 +2348,12 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
                     onClick={() => {
                       const tag = fbCategory === "bug" ? "[Bug]" : fbCategory === "suggestion" ? "[Feedback]" : "[Question]";
                       const subj = encodeURIComponent(`${tag} ${fbSubject.trim() || "Wheel Feedback"}`);
-                      const meta = fbIncludeMeta ? "\n\n---\nWheel v1.0.0 · Windows x64" : "";
+                      const debugBlock = (debugInfoText.trim() || `Wheel v${installedVersion} · Windows x64`).slice(0, 1200);
+                      const meta = fbIncludeMeta ? `\n\n---\n${debugBlock}` : "";
                       const body = encodeURIComponent(`${fbMessage.trim()}${meta}`);
-                      void openUrl(`mailto:${FEEDBACK_EMAIL}?subject=${subj}&body=${body}`);
+                      void openUrl(
+                        `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(FEEDBACK_EMAIL)}&su=${subj}&body=${body}`
+                      );
                     }}
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[6px] text-[13px] font-medium border border-[var(--ot-control-border)] bg-[var(--ot-control)] ot-btn ot-btn-secondary disabled:opacity-45"
                   >
@@ -2308,7 +2365,8 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
                     onClick={() => {
                       const label = fbCategory === "bug" ? "bug" : fbCategory === "suggestion" ? "enhancement" : "question";
                       const title = encodeURIComponent(fbSubject.trim() || "Wheel Feedback");
-                      const meta = fbIncludeMeta ? "\n\n---\nWheel v1.0.0 · Windows x64" : "";
+                      const debugBlock = debugInfoText.trim() || `Wheel v${installedVersion} · Windows x64`;
+                      const meta = fbIncludeMeta ? `\n\n---\n\`\`\`\n${debugBlock}\n\`\`\`` : "";
                       const body = encodeURIComponent(`${fbMessage.trim()}${meta}`);
                       void openUrl(`${REPO_URL}/issues/new?title=${title}&body=${body}&labels=${label}`);
                     }}
@@ -2349,13 +2407,15 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
                   Open Repository
                 </button>
               )}
-              <button
-                type="button"
-                onClick={() => setActiveModal(null)}
-                className="px-4 py-2 rounded-[6px] text-[13px] font-medium border border-[var(--ot-control-border)] bg-[var(--ot-control)] ot-btn ot-btn-secondary"
-              >
-                Close
-              </button>
+              {activeModal !== "feedback" && (
+                <button
+                  type="button"
+                  onClick={() => setActiveModal(null)}
+                  className="px-4 py-2 rounded-[6px] text-[13px] font-medium border border-[var(--ot-control-border)] bg-[var(--ot-control)] ot-btn ot-btn-secondary"
+                >
+                  Close
+                </button>
+              )}
             </div>
           </div>
         </div>
