@@ -5,13 +5,13 @@
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
   IgnorableNamespaces="uap rescap">
   <Identity
-    Name="ReturnKartikey.Wheel"
-    Publisher="CN=Kartikey"
+    Name="KartikeyNegi.PowerWheel"
+    Publisher="CN=5F86CE4B-66AD-4404-864A-F6E69F3B2B02"
     Version="1.1.0.0"
     ProcessorArchitecture="x64" />
   <Properties>
-    <DisplayName>Wheel</DisplayName>
-    <PublisherDisplayName>Kartikey</PublisherDisplayName>
+    <DisplayName>PowerWheel</DisplayName>
+    <PublisherDisplayName>Kartikey Negi</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
   <Dependencies>
