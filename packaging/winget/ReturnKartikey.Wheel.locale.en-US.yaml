@@ -1,0 +1,22 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
+PackageIdentifier: ReturnKartikey.Wheel
+PackageVersion: 1.1.0
+PackageLocale: en-US
+Publisher: Kartikey
+PublisherUrl: https://github.com/ReturnKartikey
+PublisherSupportUrl: https://github.com/ReturnKartikey/Wheel/issues
+PackageName: Wheel
+PackageUrl: https://github.com/ReturnKartikey/Wheel
+License: MIT
+LicenseUrl: https://github.com/ReturnKartikey/Wheel/blob/main/LICENSE
+ShortDescription: 100% local Windows 11 file converter, Explorer drag wheel, and 30-tool media & PDF suite.
+Tags:
+  - converter
+  - pdf
+  - ffmpeg
+  - image
+  - video
+  - audio
+  - windows-11
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0
