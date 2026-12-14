@@ -29,6 +29,45 @@ export function BrandLogo({ size = 40, className = "" }: { size?: number; classN
   );
 }
 
+export function BrandHeroTile({ className = "" }: { className?: string }) {
+  return (
+    <div
+      className={`w-[172px] h-[96px] shrink-0 rounded-t-[10px] overflow-hidden select-none ${className}`}
+      style={{
+        WebkitMaskImage: "linear-gradient(to bottom, #000 0%, #000 60%, transparent 100%)",
+        maskImage: "linear-gradient(to bottom, #000 0%, #000 60%, transparent 100%)",
+      }}
+      aria-hidden="true"
+    >
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        viewBox="0 0 172 96"
+        width="172"
+        height="96"
+        fill="none"
+        className="w-full h-full block"
+      >
+        <rect x="0" y="0" width="172" height="96" rx="10" fill="#FFFFFF" />
+        <g transform="translate(86, 44) scale(0.195)">
+          <path d="M 0 -148 A 148 148 0 0 1 148 0 L 36 0 A 36 36 0 0 0 0 -36 Z" fill="#FF5E1A" />
+          <circle cx="0" cy="0" r="148" stroke="#181715" strokeWidth="14" />
+          <circle cx="0" cy="0" r="36" stroke="#181715" strokeWidth="14" />
+          <g stroke="#181715" strokeWidth="11" strokeLinecap="butt">
+            <line x1="0" y1="-148" x2="0" y2="-36" />
+            <line x1="104.65" y1="-104.65" x2="25.46" y2="-25.46" />
+            <line x1="148" y1="0" x2="36" y2="0" />
+            <line x1="104.65" y1="104.65" x2="25.46" y2="25.46" />
+            <line x1="0" y1="148" x2="0" y2="36" />
+            <line x1="-104.65" y1="104.65" x2="-25.46" y2="25.46" />
+            <line x1="-148" y1="0" x2="-36" y2="0" />
+            <line x1="-104.65" y1="-104.65" x2="-25.46" y2="-25.46" />
+          </g>
+        </g>
+      </svg>
+    </div>
+  );
+}
+
 export type SettingsTab = "general" | "appearance" | "conversion" | "about";
 
 export function FileOrbitGraphic({ tab }: { tab: SettingsTab }) {
