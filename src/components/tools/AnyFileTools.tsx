@@ -168,7 +168,7 @@ export function CompressTool({ session }: { session: ToolSessionPayload }) {
             value={targetMb}
             min={0.1}
             max={500}
-            step={0.5}
+            step={0.1}
             unit="MB"
             onChange={(v) => setTargetMb(Math.max(0.1, v))}
           />
