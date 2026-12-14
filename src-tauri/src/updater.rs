@@ -321,14 +321,7 @@ pub async fn check_updates(
         return empty_err(Some("No release repository configured in this build.".into()), false);
     }
 
-    let endpoint = match channel {
-        crate::settings::UpdateChannel::Stable => {
-            format!("https://api.github.com/repos/{repo_slug}/releases/latest")
-        }
-        crate::settings::UpdateChannel::Beta => {
-            format!("https://api.github.com/repos/{repo_slug}/releases?per_page=15")
-        }
-    };
+    let endpoint = format!("https://api.github.com/repos/{repo_slug}/releases?per_page=15");
     let client = match reqwest::Client::builder()
         .user_agent("Wheel-Windows-UpdateChecker")
         .timeout(std::time::Duration::from_secs(12))
@@ -341,8 +334,17 @@ pub async fn check_updates(
     let build_result = |release: GitHubRelease| -> UpdateCheckResult {
         let remote = parse_semver(&release.tag_name);
         let local = parse_semver(current_version);
+        let installed_is_beta = current_version.contains('-');
+        let target_is_beta = matches!(channel, crate::settings::UpdateChannel::Beta);
+        let channel_switch = installed_is_beta != target_is_beta;
         let newer = match (remote, local) {
-            (Some(r), Some(l)) => r > l,
+            (Some(r), Some(l)) => {
+                if channel_switch {
+                    r != l
+                } else {
+                    r > l
+                }
+            }
             _ => false,
         };
         let asset = release
@@ -394,8 +396,12 @@ pub async fn check_updates(
         Ok(resp) if resp.status().is_success() => {
             match channel {
                 crate::settings::UpdateChannel::Stable => {
-                    if let Ok(release) = resp.json::<GitHubRelease>().await {
-                        if !release.draft && !release.prerelease {
+                    if let Ok(releases) = resp.json::<Vec<GitHubRelease>>().await {
+                        if let Some(release) = releases
+                            .into_iter()
+                            .filter(|r| !r.draft && !r.prerelease && !r.tag_name.contains('-'))
+                            .max_by_key(|r| parse_semver(&r.tag_name))
+                        {
                             return build_result(release);
                         }
                     }
@@ -452,7 +458,7 @@ fn sanitize_asset_filename(name: &str) -> String {
 pub async fn download_and_launch_update(
     download_url: &str,
     asset_name: &str,
-    current_exe: PathBuf,
+    _current_exe: PathBuf,
     on_progress: impl Fn(f64, &str) + Send,
 ) -> Result<bool, String> {
     if !is_allowed_update_url(download_url) {
@@ -526,36 +532,31 @@ pub async fn download_and_launch_update(
 
     #[cfg(windows)]
     {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        const DETACHED_PROCESS: u32 = 0x0000_0008;
-
         let lower = safe_name.to_ascii_lowercase();
         let dest_str = dest_path.to_string_lossy().to_string();
 
-        if lower.ends_with(".exe") {
-            let install_dir = std::env::var_os("LOCALAPPDATA")
-                .map(|p| PathBuf::from(p).join("Wheel").join("wheel.exe"))
-                .filter(|p| p.exists())
-                .unwrap_or_else(|| current_exe.clone());
-            let installed_str = install_dir.to_string_lossy().to_string();
-            // Wait briefly for current wheel.exe to exit cleanly, install silently (/S), then relaunch Wheel
-            let script = format!(
-                "ping 127.0.0.1 -n 2 >nul & \"{dest_str}\" /S & start \"\" \"{installed_str}\""
-            );
-            std::process::Command::new("cmd.exe")
-                .args(["/C", &script])
-                .creation_flags(CREATE_NO_WINDOW | DETACHED_PROCESS)
-                .spawn()
-                .map_err(|e| format!("Failed launching installer: {e}"))?;
-            return Ok(true);
-        } else if lower.ends_with(".msi") {
-            let script = format!("ping 127.0.0.1 -n 2 >nul & msiexec /i \"{dest_str}\" /passive");
-            std::process::Command::new("cmd.exe")
-                .args(["/C", &script])
-                .creation_flags(CREATE_NO_WINDOW | DETACHED_PROCESS)
-                .spawn()
-                .map_err(|e| format!("Failed launching MSI installer: {e}"))?;
+        if lower.ends_with(".exe") || lower.ends_with(".msi") {
+            use windows::core::PCWSTR;
+            use windows::Win32::UI::Shell::ShellExecuteW;
+            use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+
+            let wide: Vec<u16> = dest_str.encode_utf16().chain(std::iter::once(0)).collect();
+            let res = unsafe {
+                ShellExecuteW(
+                    None,
+                    windows::core::w!("open"),
+                    PCWSTR(wide.as_ptr()),
+                    PCWSTR::null(),
+                    PCWSTR::null(),
+                    SW_SHOWNORMAL,
+                )
+            };
+            if (res.0 as isize) <= 32 {
+                return Err(format!(
+                    "Failed launching installer (ShellExecuteW code {}).",
+                    res.0 as isize
+                ));
+            }
             return Ok(true);
         } else {
             let _ = crate::operations::file_actions::reveal_in_explorer(&[dest_path]);
