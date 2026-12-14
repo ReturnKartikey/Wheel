@@ -983,7 +983,7 @@ export function BatchWindow() {
                     onClick={() => invoke("cmd_island_dismiss_all")}
                     className="text-[11px] font-medium normal-case tracking-normal text-[var(--ot-ink-muted)] hover:text-[var(--ot-ink)]"
                   >
-                    Clear finished
+                    Clear
                   </button>
                 </div>
                 {jobs.map((job) => (
