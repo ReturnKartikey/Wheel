@@ -27,8 +27,9 @@ export function CitrusCompanion({ phase, gaze = 0 }: Props) {
           ? Math.sin(radians) * 2
           : 0;
   const tilt = phase === "processing" ? Math.sin(radians * 0.5) * 4 : 0;
-  const clampedGaze = Math.max(-1, Math.min(1, gaze));
-  const eyeOffsetX = phase === "watching" ? clampedGaze * 4 : 0;
+  const _gaze = gaze;
+  void _gaze;
+  const eyeOffsetX = 0;
   const working = phase === "processing";
   const failed = phase === "failed";
   const happyEyes = phase === "success" || phase === "delivering";
