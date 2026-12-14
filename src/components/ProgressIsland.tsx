@@ -153,8 +153,8 @@ export function ProgressIslandWindow() {
           border: isGlass ? "1px solid rgba(255,255,255,0.28)" : "1px solid #272623",
           color: "#f2f0ec",
           boxShadow: isGlass
-            ? "inset 0 1px 0 rgba(255,255,255,0.32), 0 16px 40px rgba(0,0,0,0.42)"
-            : "0 14px 36px rgba(0,0,0,0.5)",
+            ? "inset 0 1px 0 rgba(255,255,255,0.22)"
+            : "none",
           opacity: state.expanded ? 1 : 0,
           transform: state.expanded ? "translateY(0) scale(1)" : "translateY(-14px) scale(0.95)",
         }}
