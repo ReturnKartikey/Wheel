@@ -91,6 +91,7 @@ pub fn open_settings_window(app: &AppHandle, tab: Option<&str>) {
         .title("Wheel Settings")
         .inner_size(1040.0, 740.0)
         .min_inner_size(560.0, 460.0)
+        .background_color(tauri::window::Color(18, 18, 17, 255))
         .decorations(false)
         .shadow(true)
         .resizable(true)
@@ -123,6 +124,7 @@ pub fn open_batch_window(app: &AppHandle, files: Vec<String>) {
         .title("Wheel")
         .inner_size(1040.0, 740.0)
         .min_inner_size(520.0, 460.0)
+        .background_color(tauri::window::Color(18, 18, 17, 255))
         .decorations(false)
         .shadow(true)
         .resizable(true)
@@ -179,6 +181,7 @@ pub fn open_tool_window(app: &AppHandle, tool: ToolID, files: Vec<String>) {
         .title(format!("{} — {}", tool.title(), subtitle))
         .inner_size(w, h)
         .min_inner_size(520.0, 400.0)
+        .background_color(tauri::window::Color(18, 18, 17, 255))
         .decorations(false)
         .shadow(true)
         .resizable(true)
@@ -415,6 +418,56 @@ fn write_and_open_logs(app: Option<&AppHandle>) -> Result<(), String> {
 #[tauri::command]
 fn open_logs_folder(app: AppHandle) -> Result<(), String> {
     write_and_open_logs(Some(&app))
+}
+
+#[tauri::command]
+fn cmd_get_feedback_debug_info(app: AppHandle, state: State<'_, AppState>) -> String {
+    let ver = app.package_info().version.to_string();
+    let cfg = state.settings.read().unwrap().clone();
+    let ff = ffmpeg::check_health(&cfg.ffmpeg_path);
+    let hw: Vec<&str> = ["h264_nvenc", "h264_qsv", "h264_amf", "hevc_nvenc"]
+        .into_iter()
+        .filter(|e| ff.encoders.iter().any(|x| x == e))
+        .collect();
+    let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(0);
+    #[allow(unused_assignments)]
+    let mut screen = String::new();
+    #[cfg(windows)]
+    {
+        use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN};
+        let sw = unsafe { GetSystemMetrics(SM_CXSCREEN) };
+        let sh = unsafe { GetSystemMetrics(SM_CYSCREEN) };
+        screen = format!("{sw}x{sh}");
+    }
+    let log_tail = fs::read_to_string(updater::log_file_path())
+        .map(|s| {
+            let lines: Vec<&str> = s.lines().collect();
+            let start = lines.len().saturating_sub(12);
+            lines[start..].join("\n")
+        })
+        .unwrap_or_default();
+
+    let mut out = format!(
+        "Wheel v{ver} ({}/{})\nCPU Threads: {cores}\nScreen: {screen}\nFFmpeg: {} (HW: {})\nSettings: wheelSize={}px, progress={:?}, surface={:?}, dragWheels={}, explorerMenu={}",
+        std::env::consts::OS,
+        std::env::consts::ARCH,
+        format!(
+            "{:?}{}",
+            ff.status,
+            ff.version.as_deref().map(|v| format!(" ({v})")).unwrap_or_default()
+        ),
+        if hw.is_empty() { "cpu".to_string() } else { hw.join(", ") },
+        cfg.wheel_size,
+        cfg.progress_style,
+        cfg.notch_surface,
+        cfg.enable_drag_wheels,
+        cfg.explorer_context_menu,
+    );
+    if !log_tail.trim().is_empty() {
+        out.push_str("\n\nRecent Logs:\n");
+        out.push_str(&log_tail);
+    }
+    out
 }
 
 #[tauri::command]
@@ -2187,6 +2240,7 @@ pub fn run() {
             get_cached_update,
             install_update,
             open_logs_folder,
+            cmd_get_feedback_debug_info,
             list_running_apps,
             cmd_open_settings,
             cmd_open_batch,
