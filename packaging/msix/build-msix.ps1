@@ -22,6 +22,10 @@ Copy-Item $exePath (Join-Path $stageDir "wheel.exe") -Force
 Copy-Item (Join-Path $repoRoot "src-tauri\icons\StoreLogo.png") (Join-Path $assetsDir "StoreLogo.png") -Force
 Copy-Item (Join-Path $repoRoot "src-tauri\icons\Square150x150Logo.png") (Join-Path $assetsDir "Square150x150Logo.png") -Force
 Copy-Item (Join-Path $repoRoot "src-tauri\icons\Square44x44Logo.png") (Join-Path $assetsDir "Square44x44Logo.png") -Force
+# High-DPI / Start Search unplated assets so Windows 11 never upscales 44x44
+Copy-Item (Join-Path $repoRoot "src-tauri\icons\Square310x310Logo.png") (Join-Path $assetsDir "Square150x150Logo.scale-200.png") -Force
+Copy-Item (Join-Path $repoRoot "src-tauri\icons\Square310x310Logo.png") (Join-Path $assetsDir "Square44x44Logo.targetsize-256_altform-unplated.png") -Force
+Copy-Item (Join-Path $repoRoot "src-tauri\icons\Square310x310Logo.png") (Join-Path $assetsDir "Square44x44Logo.scale-200.png") -Force
 
 if (Test-Path $outMsix) { Remove-Item $outMsix -Force }
 & $makeAppx.FullName pack /d $stageDir /p $outMsix /o
