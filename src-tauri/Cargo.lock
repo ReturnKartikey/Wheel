@@ -6812,7 +6812,7 @@ checksum = "d4ca08e5ef825b65b056d9efbd95c8750683f0a6d0466d02e96dc2e4e360f3d2"
 
 [[package]]
 name = "wheel"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "ab_glyph",
  "base64 0.22.1",

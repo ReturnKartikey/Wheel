@@ -11,6 +11,12 @@
 </p>
 
 <p align="center">
+  <a href="https://apps.microsoft.com/detail/9PPHHNJM5W00?mode=direct">
+    <img src="https://get.microsoft.com/images/en-us%20dark.svg" alt="Download PowerWheel from the Microsoft Store" width="200" />
+  </a>
+</p>
+
+<p align="center">
   <a href="https://github.com/ReturnKartikey/PowerWheel/releases/latest"><strong>Download Latest Release</strong></a>
   ·
   <a href="https://github.com/ReturnKartikey/PowerWheel/issues">Report a Bug</a>

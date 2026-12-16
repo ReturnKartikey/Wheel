@@ -3,7 +3,7 @@ $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $stageDir = Join-Path $repoRoot "dist-release\msix-stage"
 $assetsDir = Join-Path $stageDir "Assets"
 $exePath = Join-Path $repoRoot "src-tauri\target\release\wheel.exe"
-$outMsix = Join-Path $repoRoot "dist-release\Wheel_1.1.0_x64.msix"
+$outMsix = Join-Path $repoRoot "dist-release\PowerWheel_1.2.0_x64.msix"
 
 $makeAppx = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Recurse -Filter "makeappx.exe" -ErrorAction SilentlyContinue |
   Where-Object { $_.FullName -match "\\x64\\makeappx\.exe$" } |

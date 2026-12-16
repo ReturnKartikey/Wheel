@@ -7,7 +7,7 @@
   <Identity
     Name="KartikeyNegi.PowerWheel"
     Publisher="CN=5F86CE4B-66AD-4404-864A-F6E69F3B2B02"
-    Version="1.1.0.0"
+    Version="1.2.0.0"
     ProcessorArchitecture="x64" />
   <Properties>
     <DisplayName>PowerWheel</DisplayName>

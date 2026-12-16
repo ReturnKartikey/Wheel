@@ -1,6 +1,6 @@
 [package]
 name = "wheel"
-version = "1.1.0"
+version = "1.2.0"
 description = "Wheel for Windows — local file converter, glass radial drag wheels, progress island, and 26 interactive media/document/image tools."
 authors = ["Wheel Contributors"]
 license = "GPL-3.0-only"
