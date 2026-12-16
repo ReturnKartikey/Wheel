@@ -454,15 +454,15 @@ pub fn sync_explorer_context_menu(enabled: bool) -> Result<(), String> {
     let icon_val = format!("{exe_str},0");
 
     // Cascading submenu on files
-    reg_set_sz(FILE_ROOT, Some("MUIVerb"), "Wheel")?;
+    reg_set_sz(FILE_ROOT, Some("MUIVerb"), "PowerWheel")?;
     reg_set_sz(FILE_ROOT, Some("Icon"), &icon_val)?;
     reg_set_sz(FILE_ROOT, Some("SubCommands"), "")?;
 
     for (sub, label, flag) in [
-        ("01Convert", "Convert with Wheel", "--wheel-convert"),
-        ("02Tools", "Edit with Wheel Tools", "--wheel-tools"),
-        ("03Actions", "Wheel File Actions", "--wheel-actions"),
-        ("04Batch", "Open in Wheel Batch Window", "--batch"),
+        ("01Convert", "Convert with PowerWheel", "--wheel-convert"),
+        ("02Tools", "Edit with PowerWheel Tools", "--wheel-tools"),
+        ("03Actions", "PowerWheel File Actions", "--wheel-actions"),
+        ("04Batch", "Open in PowerWheel Batch Window", "--batch"),
     ] {
         let verb_key = format!(r"{FILE_ROOT}\shell\{sub}");
         let cmd_key = format!(r"{verb_key}\command");
@@ -472,7 +472,7 @@ pub fn sync_explorer_context_menu(enabled: bool) -> Result<(), String> {
     }
 
     // Folder action
-    reg_set_sz(DIR_ROOT, Some("MUIVerb"), "Open Folder in Wheel")?;
+    reg_set_sz(DIR_ROOT, Some("MUIVerb"), "Open Folder in PowerWheel")?;
     reg_set_sz(DIR_ROOT, Some("Icon"), &icon_val)?;
     reg_set_sz(
         &format!(r"{DIR_ROOT}\command"),
