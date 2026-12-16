@@ -1,50 +1,74 @@
-# Wheel for Windows
+<p align="center">
+  <img src="docs/assets/logo.png" alt="Wheel logo" width="96" />
+</p>
 
-A native **Windows 10/11** local file converter, drag-wheel launcher, top-of-screen progress island, and 26-tool media/document/image suite (`GPL-3.0-only`). Everything runs locally on your machine with no account or telemetry.
+<h1 align="center">PowerWheel</h1>
 
-## Downloadable Releases
+<p align="center">
+  A fast, 100% local Windows 10/11 file converter, Explorer drag-wheel launcher, and 30-tool media &amp; PDF suite.
+  <br />
+  No accounts, no cloud uploads, no telemetry.
+</p>
 
-Pre-built x64 Windows packages are placed in `dist-release/` (ignored by git so you can attach them directly to GitHub Releases) along with `SHA256SUMS.txt`:
+<p align="center">
+  <a href="https://github.com/ReturnKartikey/PowerWheel/releases/latest"><strong>Download Latest Release</strong></a>
+  ·
+  <a href="https://github.com/ReturnKartikey/PowerWheel/issues">Report a Bug</a>
+</p>
 
-- **NSIS Installer (`.exe`)**: `dist-release/Wheel_1.0.0_x64-setup.exe`
-- **Windows Installer (`.msi`)**: `dist-release/Wheel_1.0.0_x64_en-US.msi`
-- **Portable Archive (`.zip`)**: `dist-release/Wheel_1.0.0_x64_portable.zip` (includes `wheel.exe` and `resources/PDFEditor/`)
+---
 
-> Optional external **FFmpeg** (`ffmpeg.exe` / `ffprobe.exe`) can be detected from `PATH`, pointed to manually, or downloaded with one click inside **Settings → Formats** for video/audio conversion and media tools.
+## Screenshots
 
-## Features
+<table>
+  <tr>
+    <td><img src="docs/assets/screenshot-1.png" alt="Wheel screenshot 1" /></td>
+    <td><img src="docs/assets/screenshot-2.png" alt="Wheel screenshot 2" /></td>
+  </tr>
+  <tr>
+    <td><img src="docs/assets/screenshot-3.png" alt="Wheel screenshot 3" /></td>
+    <td><img src="docs/assets/screenshot-4.png" alt="Wheel screenshot 4" /></td>
+  </tr>
+  <tr>
+    <td><img src="docs/assets/screenshot-5.png" alt="Wheel screenshot 5" /></td>
+    <td><img src="docs/assets/screenshot-6.png" alt="Wheel screenshot 6" /></td>
+  </tr>
+</table>
 
-- **Liquid Glass Drag Wheels**:
-  - Translucent frosted radial wheel (`GlassWheel`) with Signal Orange (`#FF5E1A`) active wedge highlight.
-  - Drag files in File Explorer or Desktop and hold **Shift** for the **Convert** wheel.
-  - Hold **Alt + Shift** (or **Ctrl + Shift**) for the **Tools** wheel.
-  - Hold **Ctrl + Alt** for **File Actions** (`Reveal`, `Copy Files`, `Copy Paths`, `Duplicate`, `SHA-256`).
-  - Supports **Excluded Applications** (`Settings → General`) and tray file picking (`Convert Files…`, `Open Tool for Files…`, `File Actions…`, `Open Batch Drop Window…`).
-- **Top-of-Screen Progress Island**:
-  - **Pure black** or frosted **Glass** surface styles and **Card** or compact **Pill** progress layouts.
-  - Animated Wheel companion (`CitrusCompanion`), cancellation controls, auto-dismiss on success, and direct **Open** / **Reveal** actions.
-- **Batch Drop Window**:
-  - Drop multiple files onto the batch window to convert shared target formats, launch common tools, or run bulk file actions.
-- **All 26 Interactive Tools**:
-  - **General**: Compress, Edit metadata (inspect/edit/strip sensitive tags or all metadata).
-  - **Images**: Edit photo (17 adjustments + film presets), Add a background (color/gradient/blurred image + corners/shadow), Crop image, Redact photo (solid/blur/pixelate), Resize images, Rotate & flip, Create a PDF, Create a collage.
-  - **Video**: Trim video, Crop video, Change video speed (with pitch preservation), Join videos, Save video frames, Split video, Redact video (spatial + optional time windows).
-  - **Audio**: Normalize volume (LUFS/True Peak/LRA), Audio visualizer (bars/waveform/artwork to MP4), Trim audio (with auto-silence detection), Audio channels (mono/stereo/left/right/swap/gain), Bleep audio.
-  - **PDF**: Edit PDF (bundled Mozilla PDF.js `6.5.438` offline viewer/annotator/signature editor over read-only loopback HTTP), Merge PDFs, Organize PDF pages (pure-Rust `hayro` CPU raster thumbnails, reorder, rotate, duplicate, delete), Split PDF (every page, fixed batch, or custom ranges).
-- **Documents & Subtitles**:
-  - Pure-Rust image conversion (`JPG`, `PNG`, `WebP`, `BMP`, `TIFF`, `SVG` via `resvg`, `AVIF`), PDF ↔ DOCX/TXT/Images, bounded `.docx` XML reader/writer (with DTD/XXE guards), and `SRT` ↔ `VTT` ↔ `TXT` subtitle conversion.
+---
 
-## Tech Stack
+## Key Features
 
-- **Backend**: Rust (`1.100.1`), Tauri (`2.13.0`), `windows` (`0.101.0`), `hayro` (`0.10.0`), `resvg` (`0.51.0`), `lopdf` (`0.48.0`), `image` (`0.25.10`), `quick-xml` (`0.42.0`), `zip` (`9.9.0`)
-- **Frontend**: React (`19.3.1`), TypeScript (`7.0.2`), Vite (`8.4.2`), Tailwind CSS (`4.3.5`), Lucide Icons
+- **Liquid Glass Drag Wheels**: Drag files in File Explorer or on the Desktop while holding a hotkey to open a radial wheel right under your cursor:
+  - **Convert Wheel** (`Shift` by default)
+  - **Tools Wheel** (`Ctrl + Shift` or `Alt + Shift`)
+  - **File Actions** (`Ctrl + Alt` — Reveal, Copy Files, Copy Paths, Duplicate, SHA-256)
+- **Windows Explorer Right-Click Menu**: Convert, edit, or batch-open files and folders directly from Explorer (toggleable in Settings).
+- **Batch Drop Workspace**: Queue up to **5,000 files** with recursive folder drag-and-drop.
+- **30 Built-In Local Tools**:
+  - **PDF**: Edit/annotate (offline PDF.js), Organize pages (fast Rust `hayro` thumbnails + drag reorder), Merge, Split, Create PDF.
+  - **Images**: Compress, Resize, Rotate & Flip, Crop, Edit photo (17 adjustments + presets), Add background/frame, Redact, Create collage, multi-size `.ico` export.
+  - **Video & Audio**: Trim, Crop, Speed, Join, Split, Extract frames, Redact, Normalize loudness, Audio visualizer, Trim/Bleep/Channel tools (powered by local FFmpeg, one-click installable in Batch/Settings).
+  - **Documents & Archives**: `.7z` / `.zip` / `.tar.gz`, `.md` / `.html` / `.csv` / `.epub` → `.pdf`, `.srt` / `.vtt` / `.ass` subtitles, and metadata inspection/stripping.
+- **Top & Corner Progress HUD**: Live progress indicator with direct **Open** and **Show in Explorer** actions.
+- **In-App Auto-Updater**: Switch between **Stable** and **Beta** channels directly in **Settings → About**.
 
-## Build & Test from Source
+---
 
-Prerequisites on Windows 10/11 x64:
-- Rust toolchain (`stable-x86_64-pc-windows-msvc`)
-- Node.js + npm
-- Microsoft Visual Studio C++ Build Tools & WebView2 Runtime
+## Installation
+
+1. Download the latest installer from [**GitHub Releases**](https://github.com/ReturnKartikey/PowerWheel/releases/latest):
+   - **Installer (Recommended):** `PowerWheel_<version>_x64-setup.exe` or `PowerWheel_<version>_x64_en-US.msi`
+   - **Portable:** `PowerWheel_<version>_x64_portable.zip`
+2. Or install via **Microsoft Store** (**PowerWheel**) / **Winget** / **Scoop** manifests in [`packaging/`](packaging).
+
+> **Note:** Video and audio tools use **FFmpeg**, which PowerWheel detects on `PATH` or downloads and installs locally in one click from Batch/Tools or **Settings → About / Formats**.
+
+---
+
+## Build from Source
+
+Prerequisites on Windows 10/11 (x64): **Rust** (`stable-x86_64-pc-windows-msvc`), **Node.js**, **VS C++ Build Tools**, and **WebView2**.
 
 ```powershell
 npm install
@@ -55,6 +79,8 @@ Pop-Location
 npm run tauri build
 ```
 
-## License & Attribution
+---
 
-Licensed under **GPL-3.0-only** ([LICENSE](LICENSE)). See [NOTICE](NOTICE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for license and third-party notices.
+## License
+
+Licensed under **GPL-3.0-only** ([LICENSE](LICENSE)). See [NOTICE](NOTICE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for third-party attributions.
