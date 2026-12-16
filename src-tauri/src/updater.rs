@@ -300,7 +300,7 @@ pub async fn check_updates(
     current_version: &str,
     channel: crate::settings::UpdateChannel,
 ) -> UpdateCheckResult {
-    let repo_slug = option_env!("WHEEL_GITHUB_REPO").unwrap_or("ReturnKartikey/Wheel");
+    let repo_slug = option_env!("WHEEL_GITHUB_REPO").unwrap_or("ReturnKartikey/PowerWheel");
     let fallback_url = format!("https://github.com/{repo_slug}/releases");
 
     let empty_err = |msg: Option<String>, checked: bool| UpdateCheckResult {
