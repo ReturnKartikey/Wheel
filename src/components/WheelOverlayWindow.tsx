@@ -11,12 +11,17 @@ export function WheelOverlayWindow() {
     showWheelHints: boolean;
     wheelSize: number;
     wheelHoverSound: boolean;
+    appearanceMode: NonNullable<AppSettings["appearanceMode"]>;
   }>({
     wheelStyle: "precisionDial",
     showWheelHints: true,
     wheelSize: 380,
     wheelHoverSound: false,
+    appearanceMode: "system",
   });
+  const [systemLight, setSystemLight] = useState(
+    () => typeof window !== "undefined" && window.matchMedia?.("(prefers-color-scheme: light)").matches
+  );
 
   const hoverAudioRef = useRef<HTMLAudioElement | null>(null);
   const lastSoundIndexRef = useRef<number | null>(null);
@@ -48,6 +53,7 @@ export function WheelOverlayWindow() {
           showWheelHints: s.showWheelHints ?? true,
           wheelSize: s.wheelSize ?? 380,
           wheelHoverSound: s.wheelHoverSound ?? false,
+          appearanceMode: s.appearanceMode ?? "system",
         })
       )
       .catch(() => {});
@@ -60,11 +66,16 @@ export function WheelOverlayWindow() {
         showWheelHints: e.payload.showWheelHints ?? true,
         wheelSize: e.payload.wheelSize ?? 380,
         wheelHoverSound: e.payload.wheelHoverSound ?? false,
+        appearanceMode: e.payload.appearanceMode ?? "system",
       });
     });
+    const mq = window.matchMedia?.("(prefers-color-scheme: light)");
+    const onMq = (ev: MediaQueryListEvent) => setSystemLight(ev.matches);
+    mq?.addEventListener("change", onMq);
     return () => {
       unlisten.then((fn) => fn());
       unlistenSettings.then((fn) => fn());
+      mq?.removeEventListener("change", onMq);
     };
   }, []);
 
@@ -95,6 +106,9 @@ export function WheelOverlayWindow() {
   }
 
   const activeSize = state.wheelSize || wheelSettings.wheelSize || 380;
+  const isLight =
+    wheelSettings.appearanceMode === "light" ||
+    (wheelSettings.appearanceMode === "system" && systemLight);
 
   return (
     <div
@@ -114,6 +128,7 @@ export function WheelOverlayWindow() {
         size={activeSize}
         wheelStyle={wheelSettings.wheelStyle}
         showHubHints={wheelSettings.showWheelHints}
+        isLight={isLight}
         onHover={(index) => {
           void invoke("cmd_wheel_hover", { index });
         }}
