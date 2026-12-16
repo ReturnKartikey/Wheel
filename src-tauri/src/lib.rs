@@ -88,7 +88,7 @@ pub fn open_settings_window(app: &AppHandle, tab: Option<&str>) {
         None => "/?window=settings".to_string(),
     };
     if let Ok(win) = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App(url.into()))
-        .title("Wheel Settings")
+        .title("PowerWheel Settings")
         .inner_size(1040.0, 740.0)
         .min_inner_size(560.0, 460.0)
         .background_color(tauri::window::Color(18, 18, 17, 255))
@@ -121,7 +121,7 @@ pub fn open_batch_window(app: &AppHandle, files: Vec<String>) {
         return;
     }
     if let Ok(win) = WebviewWindowBuilder::new(app, "batch", WebviewUrl::App("/?window=batch".into()))
-        .title("Wheel")
+        .title("PowerWheel")
         .inner_size(1040.0, 740.0)
         .min_inner_size(520.0, 460.0)
         .background_color(tauri::window::Color(18, 18, 17, 255))
