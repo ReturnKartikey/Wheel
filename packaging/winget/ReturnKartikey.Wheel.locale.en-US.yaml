@@ -4,11 +4,11 @@ PackageVersion: 1.1.0
 PackageLocale: en-US
 Publisher: Kartikey
 PublisherUrl: https://github.com/ReturnKartikey
-PublisherSupportUrl: https://github.com/ReturnKartikey/Wheel/issues
-PackageName: Wheel
-PackageUrl: https://github.com/ReturnKartikey/Wheel
+PublisherSupportUrl: https://github.com/ReturnKartikey/PowerWheel/issues
+PackageName: PowerWheel
+PackageUrl: https://github.com/ReturnKartikey/PowerWheel
 License: MIT
-LicenseUrl: https://github.com/ReturnKartikey/Wheel/blob/main/LICENSE
+LicenseUrl: https://github.com/ReturnKartikey/PowerWheel/blob/main/LICENSE
 ShortDescription: 100% local Windows 11 file converter, Explorer drag wheel, and 30-tool media & PDF suite.
 Tags:
   - converter
