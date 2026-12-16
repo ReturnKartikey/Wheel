@@ -12,6 +12,7 @@ interface GlassWheelProps {
   size?: number;
   wheelStyle?: WheelStyle;
   showHubHints?: boolean;
+  isLight?: boolean;
   onHover?: (index: number | null) => void;
   onSelect?: (index: number) => void;
   onCancel?: () => void;
@@ -112,6 +113,7 @@ export function GlassWheel({
   size = 380,
   wheelStyle = "precisionDial",
   showHubHints = true,
+  isLight = false,
   onHover,
   onSelect,
   onCancel,
@@ -224,26 +226,46 @@ export function GlassWheel({
           </div>
         </div>
       ) : (
-        <svg viewBox="0 0 380 380" className="w-full h-full overflow-visible">
+        <svg viewBox="0 0 380 380" shapeRendering="geometricPrecision" className="w-full h-full overflow-visible">
           <defs>
-            {/* Smoked Liquid Glass base fill (translucent refractive gradient) */}
+            {/* Smoked (dark) or Frosted Porcelain (light) Liquid Glass base fill */}
             <linearGradient id={idleGradId} x1="0.1" y1="0" x2="0.9" y2="1">
-              <stop offset="0%" stopColor="rgba(255, 255, 255, 0.22)" />
-              <stop offset="32%" stopColor="rgba(42, 46, 58, 0.34)" />
-              <stop offset="72%" stopColor="rgba(18, 20, 28, 0.42)" />
-              <stop offset="100%" stopColor="rgba(255, 255, 255, 0.14)" />
+              {isLight ? (
+                <>
+                  <stop offset="0%" stopColor="rgba(255, 255, 255, 0.94)" />
+                  <stop offset="45%" stopColor="rgba(241, 244, 249, 0.90)" />
+                  <stop offset="100%" stopColor="rgba(226, 232, 240, 0.92)" />
+                </>
+              ) : (
+                <>
+                  <stop offset="0%" stopColor="rgba(255, 255, 255, 0.22)" />
+                  <stop offset="32%" stopColor="rgba(42, 46, 58, 0.34)" />
+                  <stop offset="72%" stopColor="rgba(18, 20, 28, 0.42)" />
+                  <stop offset="100%" stopColor="rgba(255, 255, 255, 0.14)" />
+                </>
+              )}
             </linearGradient>
             {/* Top-down specular Liquid Glass lensing sheen */}
             <linearGradient id={sheenGradId} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="rgba(255, 255, 255, 0.44)" />
-              <stop offset="28%" stopColor="rgba(255, 255, 255, 0.14)" />
-              <stop offset="68%" stopColor="rgba(255, 255, 255, 0.02)" />
-              <stop offset="100%" stopColor="rgba(255, 255, 255, 0.18)" />
+              {isLight ? (
+                <>
+                  <stop offset="0%" stopColor="rgba(255, 255, 255, 0.72)" />
+                  <stop offset="40%" stopColor="rgba(255, 255, 255, 0.16)" />
+                  <stop offset="100%" stopColor="rgba(15, 23, 42, 0.04)" />
+                </>
+              ) : (
+                <>
+                  <stop offset="0%" stopColor="rgba(255, 255, 255, 0.44)" />
+                  <stop offset="28%" stopColor="rgba(255, 255, 255, 0.14)" />
+                  <stop offset="68%" stopColor="rgba(255, 255, 255, 0.02)" />
+                  <stop offset="100%" stopColor="rgba(255, 255, 255, 0.18)" />
+                </>
+              )}
             </linearGradient>
             {/* Bottom internal caustic reflection bounce */}
             <radialGradient id={causticGradId} cx="35%" cy="22%" r="72%">
-              <stop offset="0%" stopColor="rgba(255, 255, 255, 0.28)" />
-              <stop offset="45%" stopColor="rgba(219, 234, 254, 0.08)" />
+              <stop offset="0%" stopColor={isLight ? "rgba(255, 255, 255, 0.48)" : "rgba(255, 255, 255, 0.28)"} />
+              <stop offset="45%" stopColor={isLight ? "rgba(219, 234, 254, 0.18)" : "rgba(219, 234, 254, 0.08)"} />
               <stop offset="100%" stopColor="rgba(255, 255, 255, 0.00)" />
             </radialGradient>
             {/* Liquid Accent Glass active wedge */}
@@ -254,24 +276,49 @@ export function GlassWheel({
             </linearGradient>
             {/* Prismatic chromatic Dispersion specular rim */}
             <linearGradient id={rimStrokeId} x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="rgba(255, 255, 255, 0.86)" />
-              <stop offset="30%" stopColor="rgba(224, 242, 254, 0.34)" />
-              <stop offset="65%" stopColor="rgba(255, 255, 255, 0.14)" />
-              <stop offset="100%" stopColor="rgba(255, 237, 213, 0.62)" />
+              {isLight ? (
+                <>
+                  <stop offset="0%" stopColor="rgba(15, 23, 42, 0.18)" />
+                  <stop offset="50%" stopColor="rgba(15, 23, 42, 0.12)" />
+                  <stop offset="100%" stopColor="rgba(15, 23, 42, 0.22)" />
+                </>
+              ) : (
+                <>
+                  <stop offset="0%" stopColor="rgba(255, 255, 255, 0.86)" />
+                  <stop offset="30%" stopColor="rgba(224, 242, 254, 0.34)" />
+                  <stop offset="65%" stopColor="rgba(255, 255, 255, 0.14)" />
+                  <stop offset="100%" stopColor="rgba(255, 237, 213, 0.62)" />
+                </>
+              )}
             </linearGradient>
             <linearGradient id={prismRingId} x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="rgba(255, 255, 255, 0.58)" />
-              <stop offset="45%" stopColor="rgba(186, 230, 253, 0.24)" />
-              <stop offset="100%" stopColor="rgba(255, 255, 255, 0.42)" />
+              {isLight ? (
+                <>
+                  <stop offset="0%" stopColor="rgba(15, 23, 42, 0.16)" />
+                  <stop offset="50%" stopColor="rgba(15, 23, 42, 0.10)" />
+                  <stop offset="100%" stopColor="rgba(15, 23, 42, 0.18)" />
+                </>
+              ) : (
+                <>
+                  <stop offset="0%" stopColor="rgba(255, 255, 255, 0.58)" />
+                  <stop offset="45%" stopColor="rgba(186, 230, 253, 0.24)" />
+                  <stop offset="100%" stopColor="rgba(255, 255, 255, 0.42)" />
+                </>
+              )}
             </linearGradient>
           </defs>
 
-          {/* Outer refractive Liquid Glass lens rim (zero-filter GPU vector) */}
+          {/* Outer refractive Liquid Glass lens torus (annulus so center hole is anti-aliased) */}
+          <path
+            d={`M ${cx + outerR + 7} ${cy} A ${outerR + 7} ${outerR + 7} 0 1 0 ${cx - (outerR + 7)} ${cy} A ${outerR + 7} ${outerR + 7} 0 1 0 ${cx + outerR + 7} ${cy} Z M ${cx + innerR - 4} ${cy} A ${innerR - 4} ${innerR - 4} 0 1 1 ${cx - (innerR - 4)} ${cy} A ${innerR - 4} ${innerR - 4} 0 1 1 ${cx + innerR - 4} ${cy} Z`}
+            fill={isLight ? "rgba(241, 245, 249, 0.82)" : "rgba(16, 18, 24, 0.18)"}
+            fillRule="evenodd"
+          />
           <circle
             cx={cx}
             cy={cy}
             r={outerR + 7}
-            fill="rgba(16, 18, 24, 0.14)"
+            fill="none"
             stroke={`url(#${prismRingId})`}
             strokeWidth="1.25"
           />
@@ -280,7 +327,7 @@ export function GlassWheel({
             cy={cy}
             r={outerR + 5.5}
             fill="none"
-            stroke="rgba(0, 0, 0, 0.22)"
+            stroke={isLight ? "rgba(255, 255, 255, 0.85)" : "rgba(0, 0, 0, 0.22)"}
             strokeWidth="0.9"
           />
 
@@ -290,7 +337,7 @@ export function GlassWheel({
             cy={cy}
             r={innerR - 4}
             fill="none"
-            stroke="rgba(255, 255, 255, 0.30)"
+            stroke={isLight ? "rgba(15, 23, 42, 0.12)" : "rgba(255, 255, 255, 0.30)"}
             strokeWidth="1.1"
           />
 
@@ -348,8 +395,8 @@ export function GlassWheel({
                   <div
                     className="w-full h-full flex flex-col items-center justify-center text-center leading-none"
                     style={{
-                      color: selected ? "var(--ot-on-accent, #181715)" : "#ffffff",
-                      textShadow: selected ? "none" : "0 1px 2px rgba(0,0,0,0.68)",
+                      color: selected ? "var(--ot-on-accent, #181715)" : isLight ? "#181715" : "#ffffff",
+                      textShadow: selected || isLight ? "none" : "0 1px 2px rgba(0,0,0,0.68)",
                     }}
                   >
                     <SymbolIcon name={item.symbol} size={dense ? 14 : 17} />
@@ -373,13 +420,15 @@ export function GlassWheel({
           <div
             className="px-3.5 h-[34px] max-w-[116px] rounded-full flex items-center justify-center"
             style={{
-              background:
-                "linear-gradient(180deg, rgba(44,48,58,0.88) 0%, rgba(18,20,26,0.92) 100%)",
-              border: "1px solid rgba(255,255,255,0.34)",
-              boxShadow:
-                "inset 0 1px 0 rgba(255,255,255,0.36), 0 6px 18px rgba(0,0,0,0.36)",
-              color: "#ffffff",
-              textShadow: "0 1px 2px rgba(0,0,0,0.55)",
+              background: isLight
+                ? "linear-gradient(180deg, rgba(255,255,255,0.96) 0%, rgba(241,245,249,0.94) 100%)"
+                : "linear-gradient(180deg, rgba(44,48,58,0.88) 0%, rgba(18,20,26,0.92) 100%)",
+              border: isLight ? "1px solid rgba(15,23,42,0.16)" : "1px solid rgba(255,255,255,0.34)",
+              boxShadow: isLight
+                ? "inset 0 1px 0 rgba(255,255,255,0.9), 0 4px 12px rgba(15,23,42,0.12)"
+                : "inset 0 1px 0 rgba(255,255,255,0.36), 0 6px 18px rgba(0,0,0,0.36)",
+              color: isLight ? "#181715" : "#ffffff",
+              textShadow: isLight ? "none" : "0 1px 2px rgba(0,0,0,0.55)",
             }}
           >
             <span className="text-[11.5px] font-semibold tracking-tight truncate">{title}</span>
