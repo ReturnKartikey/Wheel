@@ -66,7 +66,7 @@ import { CustomSelect } from "./CustomSelect";
 import { useWindowMaximized, WindowTitlebar } from "./WindowTitlebar";
 import { syncThemeAndAccent } from "../utils/accent";
 
-const REPO_URL = "https://github.com/ReturnKartikey/Wheel";
+const REPO_URL = "https://github.com/ReturnKartikey/PowerWheel";
 const DOCS_URL = `${REPO_URL}#readme`;
 const FEEDBACK_EMAIL = "kartikeynegi2000@gmail.com";
 
@@ -817,7 +817,7 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
                       <BrandHeroTile />
                       <div className="flex flex-col gap-1.5 min-w-0">
                         <p className="text-[14px] text-[var(--ot-ink)] leading-snug">
-                          Wheel is a 100% local Windows 11 utility for instant file conversion,
+                          PowerWheel is a 100% local Windows 11 utility for instant file conversion,
                           Explorer drag wheels, and 30 built-in media &amp; PDF tools.
                         </p>
                         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] font-medium text-[var(--ot-accent-text)]">
@@ -1623,7 +1623,11 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
                               className="flex items-center gap-1.5 px-4 py-2 rounded-[6px] text-[13px] font-semibold bg-[var(--ot-accent)] text-[var(--ot-on-accent)] ot-btn ot-btn-accent disabled:opacity-50"
                             >
                               <Download size={14} />
-                              {downloadingFfmpeg ? "Installing…" : "Download FFmpeg"}
+                              {downloadingFfmpeg
+                                ? ffmpegDlStatus
+                                  ? `Installing… ${Math.round(ffmpegDlStatus.progress * 100)}%`
+                                  : "Installing…"
+                                : "Download & Install FFmpeg"}
                             </button>
                           </div>
 
@@ -1708,7 +1712,7 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
                       <div className="flex flex-col gap-1 min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="text-[15px] font-semibold tracking-tight text-[var(--ot-ink)]">
-                            Wheel for Windows
+                            PowerWheel for Windows
                           </span>
                           <span className="px-2 py-0.5 rounded-[5px] text-[11px] ot-mono bg-[var(--ot-surface-low)] border border-[var(--ot-control-border)] text-[var(--ot-ink)]">
                             v{installedVersion}
@@ -1937,9 +1941,13 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
                           icon={<Cpu size={17} strokeWidth={1.75} />}
                           title="FFmpeg local engine"
                           description={
-                            ffmpegHealth?.status === "ready"
-                              ? `Static local binary · Zero cloud uploads (${ffmpegHealth.encoders.length} encoders)`
-                              : "FFmpeg binary not configured — set path or install in Formats"
+                            downloadingFfmpeg && ffmpegDlStatus
+                              ? ffmpegDlStatus.message
+                              : ffmpegDlError
+                                ? ffmpegDlError
+                                : ffmpegHealth?.status === "ready"
+                                  ? `Static local binary · Zero cloud uploads (${ffmpegHealth.encoders.length} encoders)`
+                                  : "Required for video & audio tools — one-click local install"
                           }
                         >
                           {ffmpegHealth?.status === "ready" && ffmpegHealth.version ? (
@@ -1947,13 +1955,28 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
                               {ffmpegHealth.version.split("-")[0]}-x64
                             </span>
                           ) : (
-                            <button
-                              type="button"
-                              onClick={() => setTab("conversion")}
-                              className="px-3.5 py-1.5 rounded-[6px] text-[12.5px] font-medium border border-[var(--ot-control-border)] bg-[var(--ot-control)] ot-btn ot-btn-secondary"
-                            >
-                              Configure…
-                            </button>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setTab("conversion")}
+                                className="px-2.5 py-1.5 rounded-[6px] text-[12px] font-medium border border-[var(--ot-control-border)] bg-[var(--ot-control)] ot-btn ot-btn-secondary"
+                              >
+                                Browse…
+                              </button>
+                              <button
+                                type="button"
+                                disabled={downloadingFfmpeg}
+                                onClick={downloadFfmpeg}
+                                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-[6px] text-[12.5px] font-semibold bg-[var(--ot-accent)] text-[var(--ot-on-accent)] ot-btn ot-btn-accent disabled:opacity-50"
+                              >
+                                <Download size={13} />
+                                {downloadingFfmpeg
+                                  ? ffmpegDlStatus
+                                    ? `${Math.round(ffmpegDlStatus.progress * 100)}%`
+                                    : "Installing…"
+                                  : "Download & Install"}
+                              </button>
+                            </div>
                           )}
                         </SettingRow>
 
@@ -2096,7 +2119,7 @@ export function SettingsWindow({ initialTab = "general" }: { initialTab?: Settin
                         : activeModal === "licenses"
                           ? "GNU GPL-3.0-only & third-party component notices"
                           : activeModal === "changelog"
-                            ? "Synced with GitHub Releases · ReturnKartikey/Wheel"
+                            ? "Synced with GitHub Releases · ReturnKartikey/PowerWheel"
                             : activeModal === "feedback"
                               ? "Share ideas, bug reports, or questions directly with Kartikey"
                               : "Key highlights in this release"}
