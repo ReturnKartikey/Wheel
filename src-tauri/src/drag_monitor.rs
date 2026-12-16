@@ -602,7 +602,7 @@ fn configure_wheel_win32(win: &tauri::WebviewWindow, hollow_center: bool, scale:
     let w = (wheel_size * scale).round() as i32;
     let cx = w / 2;
     let outer_r = (188.0 * ratio * scale).round() as i32;
-    let inner_r = (58.0 * ratio * scale).round() as i32;
+    let inner_r = (52.0 * ratio * scale).round() as i32;
 
     unsafe {
         let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
