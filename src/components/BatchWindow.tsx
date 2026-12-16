@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Copy,
   Crop,
+  Download,
   Droplets,
   Eraser,
   ExternalLink,
@@ -186,6 +187,10 @@ export function BatchWindow() {
   const [toolFilter, setToolFilter] = useState("");
   const [islandState, setIslandState] = useState<IslandStatePayload | null>(null);
   const [settings, setSettings] = useState<AppSettings | null>(null);
+  const [ffmpegReady, setFfmpegReady] = useState<boolean>(true);
+  const [installingFfmpeg, setInstallingFfmpeg] = useState(false);
+  const [ffmpegDlStatus, setFfmpegDlStatus] = useState<{ progress: number; message: string } | null>(null);
+  const [ffmpegDlError, setFfmpegDlError] = useState<string | null>(null);
   const [availableUpdate, setAvailableUpdate] = useState<UpdateCheckResult | null>(null);
   const [actionToast, setActionToast] = useState<string | null>(null);
   const [draggingOver, setDraggingOver] = useState(false);
@@ -224,7 +229,12 @@ export function BatchWindow() {
       .catch(() => {});
 
     invoke<AppSettings>("get_settings")
-      .then(setSettings)
+      .then((s) => {
+        setSettings(s);
+        invoke<{ status: string }>("check_ffmpeg_health", { configured: s.ffmpegPath })
+          .then((h) => setFfmpegReady(h.status === "ready"))
+          .catch(() => {});
+      })
       .catch(() => {});
 
     invoke<UpdateCheckResult | null>("get_cached_update")
@@ -248,9 +258,15 @@ export function BatchWindow() {
     });
     const u4 = listen<AppSettings>("settings:updated", (e) => {
       setSettings(e.payload);
+      invoke<{ status: string }>("check_ffmpeg_health", { configured: e.payload.ffmpegPath })
+        .then((h) => setFfmpegReady(h.status === "ready"))
+        .catch(() => {});
     });
     const u5 = listen<UpdateCheckResult>("update:available", (e) => {
       if (e.payload?.updateAvailable) setAvailableUpdate(e.payload);
+    });
+    const u6 = listen<{ progress: number; message: string }>("ffmpeg:download-progress", (e) => {
+      setFfmpegDlStatus(e.payload);
     });
     return () => {
       u1.then((f) => f());
@@ -258,6 +274,7 @@ export function BatchWindow() {
       u3.then((f) => f());
       u4.then((f) => f());
       u5.then((f) => f());
+      u6.then((f) => f());
     };
   }, [inspect]);
 
@@ -973,6 +990,67 @@ export function BatchWindow() {
               </div>
             )}
 
+            {/* Seamless One-Click FFmpeg Install Banner when media tools/files need FFmpeg */}
+            {(!ffmpegReady || installingFfmpeg) &&
+              (inspection.entries.some(
+                (e) =>
+                  e.format &&
+                  (FORMAT_META[e.format]?.category === "video" ||
+                    FORMAT_META[e.format]?.category === "audio")
+              ) ||
+                (mode === "tools" && (toolCategory === "video" || toolCategory === "audio"))) && (
+                <div className="px-5 py-2.5 border-t border-[var(--ot-card-border)] bg-[var(--ot-surface-low)] flex flex-wrap items-center justify-between gap-3 shrink-0">
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[12.5px] font-medium text-[var(--ot-ink)]">
+                      {installingFfmpeg
+                        ? ffmpegDlStatus?.message ?? "Installing FFmpeg locally…"
+                        : ffmpegDlError
+                          ? ffmpegDlError
+                          : "FFmpeg is required for local video & audio processing"}
+                    </div>
+                    {installingFfmpeg && ffmpegDlStatus && (
+                      <div className="mt-1.5 h-1.5 w-full max-w-[320px] rounded-full bg-[var(--ot-surface-high)] overflow-hidden">
+                        <div
+                          className="h-full bg-[var(--ot-accent)] transition-all duration-150"
+                          style={{ width: `${Math.round(ffmpegDlStatus.progress * 100)}%` }}
+                        />
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={installingFfmpeg}
+                    onClick={async () => {
+                      setInstallingFfmpeg(true);
+                      setFfmpegDlError(null);
+                      setFfmpegDlStatus({ progress: 0.03, message: "Starting FFmpeg download…" });
+                      try {
+                        const path = await invoke<string>("install_ffmpeg");
+                        if (settings) {
+                          const next = { ...settings, ffmpegPath: path };
+                          setSettings(next);
+                          await invoke("save_settings", { newSettings: next });
+                        }
+                        const health = await invoke<{ status: string }>("check_ffmpeg_health", { configured: path });
+                        setFfmpegReady(health.status === "ready");
+                      } catch (err) {
+                        setFfmpegDlError(String(err));
+                      } finally {
+                        setInstallingFfmpeg(false);
+                      }
+                    }}
+                    className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-[6px] text-[12.5px] font-semibold bg-[var(--ot-accent)] text-[var(--ot-on-accent)] ot-btn ot-btn-accent disabled:opacity-50 shrink-0"
+                  >
+                    <Download size={13} />
+                    {installingFfmpeg
+                      ? ffmpegDlStatus
+                        ? `Installing… ${Math.round(ffmpegDlStatus.progress * 100)}%`
+                        : "Installing…"
+                      : "Download & Install FFmpeg"}
+                  </button>
+                </div>
+              )}
+
             {/* Active / Finished Batch Jobs */}
             {jobs.length > 0 && (
               <div className="px-5 py-2.5 border-t border-[var(--ot-card-border)] bg-[var(--ot-surface-low)] flex flex-col gap-1.5 max-h-36 overflow-y-auto shrink-0">
@@ -1088,7 +1166,7 @@ export function BatchWindow() {
               >
                 {paths.length > 0 && selectedConvertItem
                   ? `Convert ${paths.length} ${paths.length === 1 ? "File" : "Files"} to ${selectedConvertItem.label}`
-                  : `Convert to ${activeFormatLabel}`}
+                  : "Convert"}
               </button>
             ) : (
               <button
