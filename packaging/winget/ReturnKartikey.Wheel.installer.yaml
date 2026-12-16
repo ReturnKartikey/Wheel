@@ -6,7 +6,7 @@ Scope: user
 UpgradeBehavior: install
 Installers:
   - Architecture: x64
-    InstallerUrl: https://github.com/ReturnKartikey/Wheel/releases/download/v1.1.0/Wheel_1.1.0_x64-setup.exe
+    InstallerUrl: https://github.com/ReturnKartikey/PowerWheel/releases/download/v1.1.0/PowerWheel_1.1.0_x64-setup.exe
     InstallerSha256: BEFCF3A9DBC9C9BC752EAC5701EF262BF2838E9DC49466B8A852070FD00D8A82
 ManifestType: installer
 ManifestVersion: 1.6.0
